@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Machine widget mockup</title>
+<meta name="claude:search" content="Interactive mockup of an always-on Windows desktop widget that monitors CPU, memory, GPU, disk, temperatures, battery, dev servers, Claude Code usage and machine health, and shows which apps are using what. Try scenarios such as a CPU spike, overheating, a low battery, memory filling up, a restart, or Claude Code finishing, and watch the widget, alerts and terminal respond. A simulated desktop with a task manager style system monitor.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101517);--ink:light-dark(#14201f,#eef3f2);--soft:light-dark(#55625f,#a3b0ad);--rule:light-dark(#d9e0de,#2c3537);
+--card:light-dark(#fff,#1b2023);--lift:light-dark(#f0f4f3,#272e31);--track:light-dark(#e3e9e7,#323b3e);
+--deep:light-dark(#0f4c5c,#7cc4d4);--on-deep:light-dark(#fff,#0b2229);
+--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s0:light-dark(#9aa5a2,#77827f);
+--t1:light-dark(#0f4c5c,#7cc4d4);--t2:light-dark(#8a9693,#9aa5a2);--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23;
+--sky:light-dark(#8fc7d3,#0c2a35);--sun:light-dark(#ffd08a,#e9dcc0);--h1:light-dark(#5aa5b6,#114150);--h2:light-dark(#2c7f93,#0d3441);--h3:light-dark(#175f71,#0a2731);--h4:light-dark(#0c4250,#071b22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+.top{padding:22px max(3vw,16px) 16px;display:grid;gap:14px}
+.top h1{font-size:clamp(28px,3.4vw,40px);line-height:1.05;font-weight:650;letter-spacing:-.02em}
+.tries{display:flex;flex-wrap:wrap;gap:8px}
+.tries button{min-height:44px;padding:0 16px;border-radius:22px;background:var(--lift);font-weight:550}
+.tries button:hover{background:var(--track)}
+.tries button[aria-pressed=true]{background:var(--deep);color:var(--on-deep)}
+#cap{color:var(--soft);min-height:24px;max-width:130ch}
+#cap button{color:var(--deep);font-weight:600;text-decoration:underline;padding:0 4px}
+
+/* desktop */
+#desk{position:relative;height:1010px;overflow:hidden;background:var(--sky);isolation:isolate}
+#paper{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#bar{position:absolute;inset:auto 0 0;height:48px;display:flex;align-items:center;gap:6px;padding:0 12px;background:light-dark(#eef4f5,#12191c);z-index:30;font-size:13px}
+#bar i{width:26px;height:26px;border-radius:6px;display:block}
+#bar .mid{display:flex;gap:10px;margin:0 auto}
+#tray{width:44px;height:44px;display:grid;place-items:center;border-radius:6px;position:relative}
+#tray:hover{background:var(--track)}
+#menu{position:absolute;right:12px;bottom:56px;width:264px;padding:6px;border-radius:8px;background:var(--card);box-shadow:0 10px 34px #0005;z-index:40}
+#menu button{display:flex;justify-content:space-between;width:100%;min-height:42px;align-items:center;padding:0 12px;border-radius:5px;text-align:left;font-size:14px}
+#menu button:hover{background:var(--lift)}
+#menu hr{border:0;border-top:1px solid var(--rule);margin:5px 8px}
+
+/* terminal */
+#term{position:absolute;right:32px;top:96px;width:min(660px,calc(100% - 500px));height:430px;border-radius:9px;overflow:hidden;background:#14191b;color:#dfe6e4;box-shadow:0 16px 44px #0006;display:flex;flex-direction:column;font:14px/1.6 "Cascadia Mono",Consolas,ui-monospace,monospace;transition:box-shadow .2s}
+#term.front{box-shadow:0 0 0 3px var(--warn),0 16px 44px #0006}
+#tabs{display:flex;gap:4px;padding:7px 8px 0;background:#262d30;font:13px "Segoe UI",system-ui,sans-serif}
+#tabs button{min-height:36px;padding:0 14px;border-radius:7px 7px 0 0;color:#b6c1be}
+#tabs button[aria-selected=true]{background:#14191b;color:#fff}
+#out{padding:16px 18px;overflow:auto;flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
+#out b{color:#fff;font-weight:600}#out em{font-style:normal;color:#8fa09b}#out u{text-decoration:none;color:#f39a68}
+#out button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:5px;color:#fff}
+#out button:hover,#out button:focus-visible{background:#2b3437}
+
+/* widget */
+#w{position:absolute;left:32px;top:24px;z-index:20;border-radius:12px;background:var(--card);box-shadow:0 14px 40px #0004,0 0 0 1px light-dark(#0002,#fff2);font-size:14px;line-height:1.4}
+#w[data-mode=panel]{width:404px}#w[data-mode=wide]{width:min(1020px,calc(100% - 64px));display:grid;grid-template-columns:404px minmax(0,1fr)}
+.grab{display:flex;align-items:center;gap:2px;padding:6px 6px 0 16px;cursor:grab;touch-action:none;user-select:none}
+.grab:active{cursor:grabbing}
+.grab strong{flex:1;font-size:14px;font-weight:600}
+.ic{width:36px;height:36px;border-radius:7px;display:grid;place-items:center;flex:none}
+.ic:hover{background:var(--lift)}.ic[aria-pressed=true]{background:var(--track)}
+.ic svg,#tray svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.say{padding:4px 16px 12px}
+.say h2{font-size:23px;line-height:1.15;font-weight:650;letter-spacing:-.015em;display:flex;gap:9px;align-items:center}
+.say p{color:var(--soft);margin-top:4px;min-height:40px}
+.sig{width:13px;height:13px;flex:none;border-radius:50%;background:var(--good)}.sig.warn{background:var(--warn);border-radius:3px;rotate:45deg}.sig.crit{background:var(--crit);border-radius:2px}
+.m{display:grid;grid-template-columns:1fr auto;width:100%;padding:8px 16px 10px;text-align:left;gap:0 12px;align-items:baseline}
+.m:hover{background:var(--lift)}.m[aria-expanded=true]{background:var(--lift)}
+.m span{color:var(--soft);font-size:13px}.m span b{color:var(--ink);font-size:15px;font-weight:600;margin-right:7px}
+.m output{font-size:19px;font-weight:600}
+.mix{grid-column:1/-1;display:flex;gap:2px;height:12px;border-radius:4px;background:var(--track);overflow:hidden;margin-top:5px}
+.mix i{display:block;height:100%;flex:none;transition:width .7s linear}
+.who{display:flex;flex-direction:column;padding:2px 8px 8px;background:var(--lift)}
+.app{display:grid;grid-template-columns:12px 1fr auto;gap:10px;width:100%;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-align:left}
+.app:hover{background:var(--track)}
+.mix.chk i{flex:1}.chk .good{background:var(--good)}.chk .warn{background:var(--warn)}.chk .crit{background:var(--crit)}
+.app .sig{width:11px;height:11px}.app .st{color:var(--soft);font-size:13px;text-align:right}
+.app small{font-size:13px;color:var(--soft);margin-left:6px}
+.dot{width:12px;height:12px;border-radius:3px;display:block;flex:none}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.more{margin:0 8px 6px 30px;padding:6px 0 4px;font-size:13px}
+.more div{display:flex;justify-content:space-between;color:var(--soft);padding:2px 0}
+.more p{padding:6px 0}.more .row{justify-content:flex-start}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.b{min-height:36px;padding:0 14px;border-radius:6px;background:var(--track);font-weight:550;font-size:14px}
+.b:hover{filter:brightness(.95)}.b.go{background:var(--deep);color:var(--on-deep)}.b.end{background:#b92a2b;color:#fff}
+.cl{padding:10px 16px 12px;border-top:1px solid var(--rule)}
+.cl h3{font-size:14px;font-weight:600}
+.cl h3{display:flex;flex-wrap:wrap;gap:0 12px;justify-content:space-between}.cl h3 span{font-weight:400;font-size:13px;color:var(--soft)}
+.ses{display:grid;grid-template-columns:12px 1fr 84px 108px;gap:10px;align-items:center;min-height:42px}
+.ses span{display:block;font-size:13px;color:var(--soft)}
+.ses .b{padding:0 6px}.ses small{font-size:13px;color:var(--soft)}.ses .mix{height:6px;margin-top:4px}
+.dev{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;min-height:42px;padding:0 8px}.dev small{display:block;font-size:13px;color:var(--soft)}
+kbd{font:inherit;font-weight:600}
+.ses .sig{width:11px;height:11px}.sig.work{background:none;border:2.5px solid var(--deep)}.sig.idle{background:var(--s0)}
+.foot{display:flex;justify-content:space-between;gap:10px;padding:9px 16px 11px;border-top:1px solid var(--rule);font-size:13px;color:var(--soft)}
+.foot b{color:var(--ink);font-weight:600}
+
+#w[data-mode=strip]{display:flex;align-items:center;padding:0 4px 0 0;height:52px}
+.strip{display:flex;align-items:center;gap:18px;height:52px;padding:0 10px 0 16px;border-radius:12px 0 0 12px}
+.strip>span{width:92px;text-align:left;font-size:13px}.strip b{float:right;font-weight:650}
+.strip .mix{height:6px;margin-top:3px;clear:both}
+.strip .cc{width:auto;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.hold{width:26px;height:40px;cursor:grab;touch-action:none;display:grid;place-items:center;color:var(--soft)}
+
+.an{border-left:1px solid var(--rule);padding:14px 20px 16px;display:flex;flex-direction:column;gap:12px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{min-height:36px;padding:0 13px;border-radius:6px;font-size:14px}.seg button:hover{background:var(--lift)}
+.seg button[aria-pressed=true]{background:var(--track);font-weight:600}
+.plot{position:relative}.plot svg{display:block;width:100%;height:200px}
+.plot text{fill:var(--soft);font-size:13px}
+#tip{position:absolute;top:8px;pointer-events:none;background:var(--card);box-shadow:0 4px 18px #0004;border-radius:6px;padding:8px 11px;font-size:13px;width:206px;white-space:nowrap}
+#tip div{display:flex;gap:7px;align-items:center}#tip div b{min-width:66px;font-variant-numeric:tabular-nums}#tip i{width:12px;height:3px;border-radius:2px}
+#scrub{width:100%;accent-color:var(--deep);margin:0;height:28px}
+.an table{width:100%;border-collapse:collapse;font-size:14px}
+.an th{font-weight:500;color:var(--soft);font-size:13px;text-align:left;padding:2px 0 4px}
+.an td{padding:3px 0}.an td:first-child{display:flex;gap:9px;align-items:center}.an th.num{text-align:right}
+.an h3{font-size:15px;font-weight:600}
+.find{display:grid;gap:0}
+.find div{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
+.find p{color:var(--soft);font-size:13px}.find strong{font-weight:600}
+
+.set{padding:4px 16px 14px}
+.set label{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;min-height:46px;padding:7px 0;border-bottom:1px solid var(--rule)}
+.set small{display:block;font-size:13px;color:var(--soft)}
+.set .key{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid var(--rule)}
+.set input[type=checkbox]{appearance:none;width:42px;height:22px;border-radius:11px;background:var(--s0);position:relative;margin:0;cursor:pointer}
+.set input[type=checkbox]::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+.set input[type=checkbox]:checked{background:var(--deep)}.set input[type=checkbox]:checked::after{left:23px;background:var(--on-deep)}
+.set input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--deep);height:24px;margin:0}
+
+#toasts{position:fixed;right:16px;bottom:16px;width:376px;display:grid;gap:10px;z-index:35}
+.toast{background:var(--card);border-radius:9px;padding:14px 16px;box-shadow:0 12px 36px #0006;font-size:14px;animation:in .28s ease-out}
+.toast h3{font-size:15px;font-weight:650;display:flex;gap:9px;align-items:center}.toast p{color:var(--soft);margin:3px 0 6px}
+@keyframes in{from{translate:60px 0;opacity:0}}
+#boot{position:absolute;inset:0;background:#000;color:#fff;display:grid;place-items:center;z-index:50;font-size:20px}
+[hidden]{display:none!important}
+
+.reads{padding:clamp(32px,5vw,60px) max(3vw,16px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:28px 5vw;max-width:1360px;margin:auto}
+.reads h2{font-size:28px;line-height:1.1;font-weight:650;letter-spacing:-.015em}
+.reads p{color:var(--soft);margin-top:10px;max-width:60ch}
+.reads table{border-collapse:collapse;width:100%;font-size:15px}
+.reads th,.reads td{text-align:left;padding:11px 14px 11px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.reads th{font-weight:500;color:var(--soft);font-size:14px}.reads td:first-child{font-weight:600}
+
+@media(max-width:940px){
+#desk{height:auto;padding:16px 16px 68px;display:flex;flex-direction:column;gap:16px}
+#w,#term{position:relative;inset:auto!important;width:100%!important}
+#w[data-mode=wide]{display:block}.an{border:0;border-top:1px solid var(--rule)}
+#w[data-mode=strip]{height:auto}.strip{flex:1;height:auto;padding:10px 12px;flex-wrap:wrap;gap:10px 16px}.hold{display:none}.grab{cursor:default;touch-action:auto}
+#term{height:380px}#toasts{left:16px;width:auto;max-width:400px;margin-left:auto}
+.reads{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){#bar .mid i:nth-child(n+4){display:none}.reads table{font-size:13px}.an{padding-inline:14px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{border:0!important;padding:2px 0!important}.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--soft)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+<h1>Machine widget</h1>
+<div class="tries" id="tries" role="group" aria-label="Try a situation"></div>
+<p id="cap" aria-live="polite"></p>
+</header>
+
+<main>
+<section id="desk" aria-label="Simulated Windows desktop">
+<svg id="paper" viewBox="0 0 1400 880" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<circle cx="1010" cy="250" r="118" fill="var(--sun)"/>
+<path d="M0 470C190 330 330 300 520 410S860 560 1040 420 1290 330 1400 380V880H0Z" fill="var(--h1)"/>
+<path d="M0 590C230 470 420 520 610 590S1010 640 1160 540 1330 480 1400 500V880H0Z" fill="var(--h2)"/>
+<path d="M0 640C160 610 340 690 560 720S960 640 1130 680 1330 700 1400 640V880H0Z" fill="var(--h3)"/>
+<path d="M0 790C260 710 500 800 760 800S1200 730 1400 780V880H0Z" fill="var(--h4)"/>
+</svg>
+<div id="w" role="region" aria-label="Machine widget"></div>
+<div id="term"><div id="tabs" role="tablist" aria-label="Terminal tabs"></div><div id="out"></div></div>
+<div id="toasts" role="status"></div>
+<div id="menu" hidden></div>
+<div id="bar">
+<div class="mid" aria-hidden="true"><i style="background:#1683d8"></i><i style="background:#e3b341"></i><i style="background:#3f8f5f"></i><i style="background:#23292c"></i><i style="background:#c4574f"></i></div>
+<button id="tray" data-a="menu" aria-label="Widget tray icon, open menu" aria-haspopup="true"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-5M18 16V7"/></svg></button>
+<time id="clock"></time>
+</div>
+<div id="boot" hidden>Restarting</div>
+</section>
+
+<section class="reads">
+<div><h2>What it reads, and what that takes</h2><p>The hardware, app names and health checks came from your PC on 23 December. The moving numbers, temperatures, battery level, history, dev servers and Claude sessions are simulated.</p></div>
+<table class="stack">
+<thead><tr><th>Reading</th><th>Broken down by app</th><th>Admin rights</th></tr></thead>
+<tbody>
+<tr><td>CPU, Ryzen 7 8845HS</td><td data-l="By app">Yes, with processes grouped under their app</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>Memory, 16 GB</td><td data-l="By app">Yes, plus change over time</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>GPU, RTX 4060 and Radeon 780M</td><td data-l="By app">Yes, on both chips</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>GPU temperature and power</td><td data-l="By app">No, whole chip only (RTX 4060)</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>Disk activity and free space</td><td data-l="By app">Activity yes, free space per drive</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>Network and battery</td><td data-l="By app">Totals only</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>CPU temperature</td><td data-l="By app">No, whole chip only</td><td data-l="Admin">Once, to install a sensor driver</td></tr>
+<tr><td>Battery wear and time left</td><td data-l="By app">Estimated from each app’s CPU and GPU use</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>SSD health</td><td data-l="By app">No, whole drive only</td><td data-l="Admin">Pass or fail needs none, wear and temperature need it</td></tr>
+<tr><td>Crashes, protection and updates</td><td data-l="By app">Crashes yes</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>Dev servers and their ports</td><td data-l="By app">Yes</td><td data-l="Admin">Not needed</td></tr>
+<tr><td>Claude Code alerts, context and cost</td><td data-l="By app">One row per session, cost is an estimate</td><td data-l="Admin">Not needed, uses Claude Code’s own data</td></tr>
+</tbody></table>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i), TOTAL=15.3, NOW=120;
+const APPS={
+chrome:{n:'Chrome',c:'--s1',p:29,parts:[['Tab process',.17],['Tab process',.13],['Chrome GPU process',.1]]},
+claude:{n:'Claude Code',c:'--s2',p:3,parts:[['machinewidget session',.52],['portal session',.36]]},
+windows:{n:'Windows',c:'--s3',p:118,lock:1,parts:[['Drivers and shared memory',.46],['Compressed memory',.2],['Desktop and Explorer',.13]]},
+norton:{n:'Norton',c:'--s4',p:6,parts:[['Norton UI',.4],['Norton service',.33]]},
+whatsapp:{n:'WhatsApp',c:'--s5',p:1,parts:[['WhatsApp',1]]},
+node:{n:'Node',c:'--s6',p:4,parts:[['npm run build',.68],['Dev server',.2]]},
+ffmpeg:{n:'ffmpeg render',c:'--s7',p:1,parts:[['ffmpeg',1]]},
+other:{n:'Everything else',c:'--s0',p:64,lock:1,parts:[['OneDrive',.12],['Phone Link',.09]]}};
+const IDS=Object.keys(APPS);
+const BASE={cpu:[4.2,1.8,3.1,.6,.3,.4,0,1.2],mem:[3.4,.8,3.6,.6,.4,.3,0,1.2],gpu:[2.1,0,2.4,0,0,0,0,.4],disk:[.3,.2,.4,.1,0,0,0,.1]};
+const RES={
+cpu:{n:'CPU',max:100,f:v=>v.toFixed(1)+'%',big:t=>Math.round(t)+'%'},
+mem:{n:'Memory',max:TOTAL,f:v=>v<1?Math.round(v*1000/10)*10+' MB':v.toFixed(1)+' GB',big:t=>Math.round(t/TOTAL*100)+'%'},
+gpu:{n:'GPU',max:100,f:v=>v.toFixed(1)+'%',big:t=>Math.round(t)+'%'},
+disk:{n:'Disk',max:500,f:v=>v.toFixed(1)+' MB/s',big:t=>(t<10?t.toFixed(1):Math.round(t))+' MB/s'}};
+const SCN={
+idle:{b:'Everyday use',c:'Each bar is made of the apps using it. Pick a bar to see who they are, then an app to see its processes or end it.',open:'mem'},
+mem:{b:'Memory fills up',c:'Chrome keeps growing. The headline changes, then an alert arrives when memory passes your limit.',open:'mem',set:{mem:{chrome:7.1}}},
+cpu:{b:'CPU spike',c:'A build takes over the processor. The widget names it instead of leaving you to guess.',open:'cpu',set:{cpu:{node:81},disk:{node:148},mem:{node:1.4}}},
+gpu:{b:'GPU under load',c:'A video render fills the RTX 4060. Temperature and power climb with it.',open:'gpu',set:{gpu:{ffmpeg:90},cpu:{ffmpeg:21},mem:{ffmpeg:1.1},disk:{ffmpeg:36}}},
+hot:{b:'CPU overheats',c:'The same build with blocked vents. The processor slows itself down to cool off, and the widget tells you why the PC feels slow.',open:'health',chk:'temps',heat:98,set:{cpu:{node:81},disk:{node:60},mem:{node:1.4}}},
+batt:{b:'Battery runs low',c:'The charge drops below your limit. The alert says how long is left and which app is most likely draining it.',open:'health',chk:'batt',charge:17,set:{cpu:{chrome:19},gpu:{chrome:16}}}};
+const DEV=[['portal','Vite',5173],['orders-api','Node',3000],['docs','Astro',4321]], CHARGE=64, FULL=33;
+const S={mode:'panel',open:'mem',app:null,confirm:false,set:false,scn:'idle',ended:[],running:true,shown:true,menu:false,quiet:false,
+startup:true,ontop:true,sound:true,cputemp:true,limMem:85,limCpu:90,limHeat:95,limTemp:80,limBatt:20,key:{c:true,a:true,s:false,k:'KeyM'},rec:false,stopped:[],chk:null,anRes:'mem',range:'h1',at:50,pos:null,tab:'mw'};
+const V={}, H={}, hot={}, now=()=>Date.now();
+const T={cpu:51,gpu:38};
+let charge=CHARGE, watts=11, toasts=[], tid=0, front=false, ac=null, ticks=0;
+const ses={mw:{n:'machinewidget',st:'work',t:now()-252e3,ctx:62,cost:1.84},pt:{n:'portal',st:'idle',t:now()-19*60e3,ctx:84,cost:2.53}};
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const ago=ms=>{const s=Math.max(0,Math.floor(ms/1e3));return s<60?s+' s':Math.floor(s/60)+' min'};
+const sum=(r,v=V)=>IDS.reduce((a,k)=>a+v[r][k],0);
+const top=(r,v=V)=>IDS.filter(k=>v[r][k]>.04).sort((a,b)=>v[r][b]-v[r][a]);
+const col=k=>`background:var(${APPS[k].c})`;
+const svg=d=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+const I={gear:svg('M3 6h8M15 6h2M3 14h2M9 14h8M11 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0'),wide:svg('M3 16h14M4 12l4-4 3 3 5-6'),strip:svg('M4 13l6-6 6 6'),hide:svg('M5 5l10 10M15 5L5 15')};
+
+/* history: one function of minutes-ago feeds both ranges, so they agree */
+const bump=(m,a,b)=>m<a&&m>b?Math.min(1,(a-m)/1.2,(m-b)/1.2):0;
+function past(m){const o={};for(const r in BASE){o[r]={};IDS.forEach((k,i)=>{
+let v=BASE[r][i]*(1+(r==='mem'?.02:.28)*Math.sin(m*1.9+i*2)*Math.cos(m*.7+i));
+const b=bump(m,39,31),g=bump(m,21,13);
+if(k==='chrome'&&r==='mem')v-=1.1*Math.min(1,m/60);
+if(k==='node')v+=b*{cpu:68,mem:.9,gpu:0,disk:120}[r];
+if(k==='ffmpeg')v+=g*{cpu:19,mem:1,gpu:86,disk:30}[r];
+o[r][k]=Math.max(0,v)})}return o}
+const STEP={m10:5e3,h1:30e3};
+for(const g in STEP)H[g]=Array.from({length:NOW+1},(_,i)=>{const a=(NOW-i)*STEP[g];const v=past(a/6e4);return{t:now()-a,v,T:{cpu:46+sum('cpu',v)*.4,gpu:37+sum('gpu',v)*.48}}});
+Object.assign(V,structuredClone(past(0)));
+
+const ghz=()=>T.cpu>=95?'3.1':(3.1+sum('cpu')/100*1.7).toFixed(1), deg=v=>Math.round(v)+' °C', tooHot=()=>S.cputemp&&T.cpu>=S.limHeat;
+/* battery: draw is modelled from load, and shared out by each app's CPU and GPU use */
+const pull=k=>V.cpu[k]*.3+V.gpu[k]*.35, drawW=()=>7+IDS.reduce((a,k)=>a+pull(k),0);
+const left=()=>{const m=Math.round(charge/100*FULL/drawW()*60);return m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'};
+const lowBatt=()=>charge<=S.limBatt, drain=()=>IDS.filter(k=>!APPS[k].lock).sort((a,b)=>pull(b)-pull(a))[0];
+/* health: id, name, state, summary, what it means */
+const checks=()=>[
+['temps','Temperature',tooHot()?'crit':'good',(S.cputemp?'CPU '+deg(T.cpu)+', ':'')+'GPU '+deg(T.gpu),tooHot()?'The CPU is past your limit and running slower to protect itself. Check that the vents are clear and the laptop is on a hard surface.':'Both chips are within their normal range.'],
+['batt','Battery',lowBatt()?'crit':'warn',lowBatt()?`${Math.round(charge)}%, ${left()} left`:'Holds 63% of original',`Using about ${Math.round(drawW())} W, and ${APPS[drain()].n} is likely the biggest drain. A full charge is now 33 Wh, down from 52 Wh when new. Limiting the charge level in MSI Center slows further wear.`],
+['ssd','SSD','good','Healthy, 43% full','The Micron 2500 reports no faults.'],
+['crash','Crashes','good','None found','No blue screens, sudden shutdowns or hardware errors in the last 30 days. No app crashes since 5 December, which is as far back as that log goes.'],
+['av','Protection','good','Microsoft Defender is on','Norton is running too, but Windows reports its protection as off.'],
+['upd','Windows updates','good','Installed 11 December','No restart is waiting. This PC has been on since 10:28.']];
+const toCheck=()=>{const n=checks().filter(c=>c[2]!=='good').length;return n?n+' to check':'All good'};
+function verdict(){
+const mp=sum('mem')/TOTAL*100,c=sum('cpu'),g=sum('gpu'),t=r=>APPS[top(r)[0]].n,val=r=>RES[r].f(V[r][top(r)[0]]);
+if(tooHot())return['crit','The CPU is overheating',`It reached ${deg(T.cpu)} and slowed itself to ${ghz()} GHz. Check that the vents are clear.`];
+if(lowBatt())return['crit','Battery is low',`About ${left()} left. ${APPS[drain()].n} is likely using the most power.`];
+if(mp>=S.limMem)return['crit','Memory is nearly full',`${t('mem')} holds ${val('mem')} of the ${TOTAL} GB. Closing some of it will help most.`];
+if(c>=70)return['warn',`${t('cpu')} is using the CPU`,`It is taking ${val('cpu')} of the processor and ${RES.disk.f(V.disk[top('cpu')[0]])} of disk.`];
+if(g>=70)return['warn',`${t('gpu')} is using the GPU`,`The RTX 4060 is at ${Math.round(T.gpu)} °C and drawing ${Math.round(watts)} W.`];
+return['good','Running normally',`Memory is the busiest part. ${t('mem')==='Windows'?'Windows and its drivers hold':t('mem')+' holds'} the most, at ${val('mem')}.`]}
+const detail={cpu:()=>`${ghz()} GHz${S.cputemp?', '+deg(T.cpu):''}`,mem:()=>`${sum('mem').toFixed(1)} of ${TOTAL} GB`,gpu:()=>`RTX 4060, ${Math.round(T.gpu)} °C, ${Math.round(watts)} W`,disk:()=>'527 GB free'};
+const mix=r=>`<span class="mix" data-mix="${r}">${IDS.map(k=>`<i data-k="${k}" style="${col(k)}"></i>`).join('')}</span>`;
+const cst={work:s=>['work',`Working for ${ago(now()-s.t)}`],done:s=>['warn',`Finished ${ago(now()-s.t)} ago, waiting for you`],ask:()=>['crit','Needs your permission'],idle:s=>['idle',`Idle since ${clock(s.t)}`]};
+const need=()=>Object.values(ses).find(s=>s.st==='ask')||Object.values(ses).find(s=>s.st==='done')||Object.values(ses).find(s=>s.st==='work');
+const chip=()=>{const s=need();return s?[cst[s.st](s)[0],{ask:'Claude needs you',done:'Claude finished',work:'Claude working'}[s.st]]:['idle','Claude idle']};
+
+function appRow(r,k){const a=APPS[k],on=S.app===k;return`<div data-app="${k}"><button class="app" id="app-${k}" data-a="app:${k}" aria-expanded="${on}"><i class="dot" style="${col(k)}"></i><span>${a.n}<small>${a.p===1?'1 process':a.p+' processes'}</small></span><span class="num" data-v="${r}.${k}"></span></button>${on?`<div class="more">${a.parts.map((p,i)=>`<div><span>${p[0]}</span><span class="num" data-part="${r}.${k}.${p[1]}"></span></div>`).join('')}
+${a.lock?`<p>${k==='windows'?'Part of Windows, so it can’t be ended from here.':'Small background apps, each using very little.'}</p>`:S.confirm?`<p>End ${a.n}? Anything unsaved in it will be lost.</p><div class="row"><button class="b end" id="yes" data-a="end:${k}">End ${a.n}</button><button class="b" id="no" data-a="keep">Keep it running</button></div>`:`<div class="row"><button class="b" id="ask" data-a="confirm">End ${a.n}</button></div>`}</div>`:''}</div>`}
+const head=()=>`<div class="grab" data-drag><strong>${S.set?'Settings':'This PC'}</strong>
+<button class="ic" id="b-set" data-a="set" aria-pressed="${S.set}" aria-label="Settings" title="Settings">${I.gear}</button>
+<button class="ic" id="b-wide" data-a="wide" aria-pressed="${S.mode==='wide'}" aria-label="Full analysis" title="Full analysis">${I.wide}</button>
+<button class="ic" id="b-strip" data-a="strip" aria-label="Shrink to strip" title="Shrink to strip">${I.strip}</button>
+<button class="ic" id="b-hide" data-a="hide" aria-label="Hide to tray" title="Hide to tray">${I.hide}</button></div>`;
+const tog=(k,l,s='')=>`<label for="s-${k}"><span>${l}${s?`<small>${s}</small>`:''}</span><input type="checkbox" id="s-${k}" data-s="${k}" ${S[k]?'checked':''}></label>`;
+const rng=(k,l,a,b,u)=>`<label for="s-${k}"><span>${l}</span><b data-lim="${k}">${S[k]}${u}</b><input type="range" id="s-${k}" data-s="${k}" data-u="${u}" min="${a}" max="${b}" value="${S[k]}"></label>`;
+const keys=()=>[S.key.c&&'Ctrl',S.key.a&&'Alt',S.key.s&&'Shift',S.key.k.replace(/^(Key|Digit)/,'')].filter(Boolean).join(' + ');
+const settings=()=>`<div class="set">${tog('startup','Start with Windows','Opens in the same place and size every time')}${tog('ontop','Stay on top of other windows')}${tog('sound','Play a sound with alerts')}<div class="key"><span>Show or hide from anywhere<small>${S.rec?'Press the new shortcut, or Esc to keep this one':'Works while any app is open'}</small></span><button class="b" id="s-key" data-a="rec" aria-label="Change shortcut, now ${keys()}"><kbd>${S.rec?'Press keys':keys()}</kbd></button></div>${tog('cputemp','Show CPU temperature','Needs a sensor driver, asks for admin once')}
+${rng('limMem','Alert when memory passes',70,95,'%')}${rng('limCpu','Alert when CPU stays above',60,100,'%')}${rng('limHeat','Alert when CPU passes',80,100,' °C')}${rng('limTemp','Alert when GPU passes',65,90,' °C')}${rng('limBatt','Alert when battery drops to',10,50,'%')}<div class="row"><button class="b go" id="s-done" data-a="set">Done</button></div></div>`;
+const health=()=>`<button class="m" id="m-health" data-a="open:health" aria-expanded="${S.open==='health'}"><span><b>Health</b><span>${checks().length} checks</span></span><output id="hn"></output><span class="mix chk" id="hb">${checks().map(()=>'<i></i>').join('')}</span></button>${S.open==='health'?`<div class="who">${checks().map(([k,n,,,d])=>`<div><button class="app" id="chk-${k}" data-a="chk:${k}" aria-expanded="${S.chk===k}"><i class="sig" data-chk="${k}"></i><span>${n}</span><span class="st" data-chs="${k}"></span></button>${S.chk===k?`<div class="more"><p data-chd="${k}">${d}</p></div>`:''}</div>`).join('')}</div>`:''}`;
+const devs=()=>DEV.filter(d=>!S.stopped.includes(d[0]));
+const servers=()=>`<button class="m" id="m-dev" data-a="open:dev" aria-expanded="${S.open==='dev'}"><span><b>Dev servers</b></span><output>${devs().length} running</output></button>${S.open==='dev'?`<div class="who">${devs().map(([n,t,p])=>`<div class="dev"><span>${n}<small>${t}</small></span><span class="num">localhost:${p}</span><button class="b" id="stop-${n}" data-a="stop:${n}" aria-label="Stop ${n}">Stop</button></div>`).join('')||'<p style="padding:4px 8px">Nothing is listening. Servers appear here when you start one.</p>'}</div>`:''}`;
+const claude=()=>`<div class="cl"><h3>Claude Code<span>about $<b id="spend"></b> today, 5-hour limit <b>38%</b> used</span></h3>${Object.entries(ses).map(([k,s])=>`<div class="ses"><i class="sig" data-sig="${k}"></i><div>${s.n} <small data-cost="${k}"></small><span data-ses="${k}"></span></div><div><span data-ctx="${k}"></span><span class="mix"><i data-ctb="${k}"></i></span></div>${s.st==='idle'?'':`<button class="b ${s.st==='work'?'':'go'}" id="go-${k}" data-a="go:${k}">Go to terminal</button>`}</div>`).join('')}</div>`;
+const panel=()=>`<div>${head()}${S.set?settings():`<div class="say"><h2><i class="sig" id="vs"></i><span id="vh"></span></h2><p id="vp"></p></div>
+${Object.keys(RES).map(r=>`<button class="m" id="m-${r}" data-a="open:${r}" aria-expanded="${S.open===r}"><span><b>${RES[r].n}</b><span data-det="${r}"></span></span><output data-big="${r}"></output>${mix(r)}</button>${S.open===r?`<div class="who" data-who="${r}">${IDS.map(k=>appRow(r,k)).join('')}</div>`:''}`).join('')}
+${health()}${servers()}${claude()}<div class="foot"><span>Battery <b id="bt"></b></span><span>Network <b id="net"></b></span></div>`}</div>`;
+const FIND=[
+['Chrome has grown by 1.1 GB in the last hour','Steady growth usually means tabs left open.','Show Chrome','show:mem.chrome'],
+['Norton is running but not protecting you','Windows reports it as off and Defender as on. Removing it would free memory.','Show Norton','show:mem.norton'],
+['portal’s Claude session is 84% full','Compact it before it runs out of room mid-task.','Go to terminal','go:pt'],
+['9 apps start with Windows','Steam, Canva and Edge are among them.','List them','starts']];
+let starts=false;
+const analysis=()=>`<div class="an"><div class="row" style="justify-content:space-between;margin:0"><div class="seg" role="group" aria-label="Reading">${Object.keys(RES).map(r=>`<button id="a-${r}" data-a="res:${r}" aria-pressed="${S.anRes===r}">${RES[r].n}</button>`).join('')}<button id="a-temp" data-a="res:temp" aria-pressed="${S.anRes==='temp'}">Temperature</button></div>
+<div class="seg" role="group" aria-label="Time range">${[['m10','10 min'],['h1','1 hour']].map(([k,l])=>`<button id="r-${k}" data-a="range:${k}" aria-pressed="${S.range===k}">${l}</button>`).join('')}</div></div>
+<div class="plot" id="plot"><svg id="chart" role="img" aria-label="${S.anRes==='temp'?'CPU and GPU temperature':RES[S.anRes].n+' by app'} over time"></svg><div id="tip" hidden></div></div>
+<label class="sr" for="scrub">Moment to inspect</label><input type="range" id="scrub" min="0" max="${NOW}" value="${S.at}">
+<table><thead><tr><th>${S.anRes==='temp'?'Chip':'App'}</th><th class="num" id="t-at"></th><th class="num">Now</th></tr></thead><tbody id="t-b"></tbody></table>
+<div><h3>Worth a look</h3><div class="find">${FIND.map((f,i)=>`<div><span><strong>${f[0]}</strong><p>${f[3]==='starts'&&starts?'OneDrive, Microsoft Lists, Steam, Canva, Edge, Windows Security, Realtek Audio, Norton, Logi Download Assistant.':f[1]}</p></span><button class="b" id="f-${i}" data-a="${f[3]}">${f[3]==='starts'&&starts?'Show less':f[2]}</button></div>`).join('')}</div></div></div>`;
+const strip=()=>`<button class="strip" id="b-open" data-a="panel" aria-label="Open the widget">${Object.keys(RES).slice(0,3).map(r=>`<span>${RES[r].n}<b data-big="${r}"></b>${mix(r)}</span>`).join('')}${S.cputemp?'<span>Temp<b id="tb"></b><span class="mix"><i id="tm"></i></span></span>':''}<span class="cc"><i class="sig" id="cs"></i><span id="ct"></span></span></button><span class="hold" data-drag aria-hidden="true"><svg width="10" height="18" fill="currentColor"><circle cx="2" cy="3" r="1.5"/><circle cx="8" cy="3" r="1.5"/><circle cx="2" cy="9" r="1.5"/><circle cx="8" cy="9" r="1.5"/><circle cx="2" cy="15" r="1.5"/><circle cx="8" cy="15" r="1.5"/></svg></span>`;
+
+function render(){
+const id=document.activeElement?.id,w=$('w');
+w.hidden=!S.running||!S.shown;w.dataset.mode=S.mode;w.style.zIndex=S.ontop||!front?20:0;
+w.innerHTML=S.mode==='strip'?strip():panel()+(S.mode==='wide'?analysis():'');
+place();
+$('tray').hidden=!S.running;$('menu').hidden=!S.menu||!S.running;
+$('menu').innerHTML=[['toggle',S.shown?'Hide widget':'Show widget',keys()],['wideopen','Open full analysis',''],['quiet','Pause alerts for 1 hour',S.quiet?'On':''],['startup','Start with Windows',S.startup?'On':'Off'],0,['quit','Quit','']].map(x=>x?`<button id="mn-${x[0]}" data-a="${x[0]}">${x[1]}<span>${x[2]}</span></button>`:'<hr>').join('');
+$('tries').innerHTML=Object.entries(SCN).map(([k,s])=>`<button id="t-${k}" data-a="scn:${k}" aria-pressed="${S.scn===k}">${s.b}</button>`).join('')+'<button id="t-done" data-a="fin">Claude finishes</button><button id="t-ask" data-a="perm">Claude needs permission</button><button id="t-boot" data-a="boot">Restart the PC</button>';
+term();live();
+if(id&&id!==document.activeElement?.id)$(id)?.focus({preventScroll:true})}
+
+function live(){
+const w=$('w'),each=(q,f)=>w.querySelectorAll(q).forEach(f);
+each('[data-big]',e=>e.textContent=RES[e.dataset.big].big(sum(e.dataset.big)));
+each('[data-det]',e=>e.textContent=detail[e.dataset.det]());
+each('[data-mix] i',e=>{const r=e.parentNode.dataset.mix,v=V[r][e.dataset.k];e.style.width=v/RES[r].max*100+'%';e.hidden=v<.04});
+each('[data-v]',e=>{const[r,k]=e.dataset.v.split('.');e.textContent=RES[r].f(V[r][k])});
+each('[data-part]',e=>{const[r,k,...f]=e.dataset.part.split('.');e.textContent=RES[r].f(V[r][k]*+f.join('.'))});
+each('[data-who]',e=>{const o=top(e.dataset.who);for(const c of e.children){const i=o.indexOf(c.dataset.app);c.style.order=i;c.hidden=i<0||(i>(S.app?2:4)&&c.dataset.app!==S.app)}});
+each('[data-ses]',e=>{const s=ses[e.dataset.ses];e.textContent=cst[s.st](s)[1]});
+each('[data-sig]',e=>{const s=ses[e.dataset.sig];e.className='sig '+cst[s.st](s)[0]});
+if($('vh')){const[a,b,c]=verdict();$('vs').className='sig '+a;$('vh').textContent=b;$('vp').textContent=c;$('net').textContent=(.6+V.cpu.chrome/7).toFixed(1)+' MB/s'}
+for(const[k,,c,t,d]of checks()){each(`[data-chk=${k}]`,e=>e.className='sig '+c);each(`[data-chs=${k}]`,e=>e.textContent=t);each(`[data-chd=${k}]`,e=>e.textContent=d)}
+each('[data-cost]',e=>e.textContent='$'+ses[e.dataset.cost].cost.toFixed(2));
+each('[data-ctx]',e=>{const c=ses[e.dataset.ctx];e.textContent=`Context ${c.ctx}%`});
+each('[data-ctb]',e=>{const c=ses[e.dataset.ctb].ctx;e.style.cssText=`width:${c}%;background:var(${c>=80?'--warn':'--t1'})`});
+if($('spend'))$('spend').textContent=Object.values(ses).reduce((a,c)=>a+c.cost,0).toFixed(2);
+if($('bt'))$('bt').textContent=`${Math.round(charge)}%, ${left()} left`;
+if($('hn')){$('hn').textContent=toCheck();checks().forEach((c,i)=>$('hb').children[i].className=c[2])}
+if($('tb')){$('tb').textContent=Math.round(T.cpu)+'°';$('tm').style.cssText=`width:${T.cpu}%;background:var(${tooHot()?'--crit':'--t1'})`}
+if($('ct')){const[a,b]=chip();$('cs').className='sig '+a;$('ct').textContent=b}
+if($('chart')){draw();table()}
+$('clock').textContent=clock(now())}
+
+/* analysis chart */
+const geo=()=>{const W=$('chart').clientWidth;return{W,l:52,r:W-6,t:10,b:172}};
+const CHIPS=()=>[...(S.cputemp?[['cpu','CPU','--t1']]:[]),['gpu','GPU','--t2']];
+function draw(){
+const g=geo(),h=H[S.range],r=S.anRes,heat=r==='temp',peak=r==='disk'?Math.max(...h.map(p=>sum(r,p.v))):0,max=heat?100:r==='disk'?(peak>200?500:peak>50?200:50):RES[r].max;
+const x=i=>g.l+(g.r-g.l)*i/NOW,y=v=>g.b-(g.b-g.t)*Math.min(1,v/max),low=h.map(()=>0);
+const ticks=r==='mem'?[0,5,10,15]:[0,max/2,max],u={mem:' GB',disk:'',temp:'°'}[r]??'%';
+let s=ticks.map(t=>`<path d="M${g.l} ${y(t)}H${g.r}" stroke="var(--rule)"/><text x="${g.l-6}" y="${y(t)+4}" text-anchor="end">${t}${u}</text>`).join('');
+if(heat){for(const[k,,c]of CHIPS())s+=`<path d="M${h.map((p,i)=>x(i).toFixed(1)+' '+y(p.T[k]).toFixed(1)).join('L')}" fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round"/>`;
+if(S.cputemp)s+=`<path d="M${g.l} ${y(S.limHeat)}H${g.r}" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${g.l+6}" y="${y(S.limHeat)+17}">CPU alert at ${S.limHeat}°</text>`}
+else for(const k of IDS){const up=h.map((p,i)=>low[i]+p.v[r][k]);s+=`<path d="M${up.map((v,i)=>x(i).toFixed(1)+' '+y(v).toFixed(1)).join('L')}L${low.map((v,i)=>x(i).toFixed(1)+' '+y(v).toFixed(1)).reverse().join('L')}Z" fill="var(${APPS[k].c})" stroke="var(--card)" stroke-width="1"/>`;up.forEach((v,i)=>low[i]=v)}
+const span=S.range==='h1'?60:10;
+s+=[0,60,NOW].map(i=>`<text x="${x(i)}" y="192" text-anchor="${i===0?'start':i===NOW?'end':'middle'}">${i===NOW?'Now':span*(NOW-i)/NOW+' min ago'}</text>`).join('');
+s+=`<path d="M${x(S.at)} ${g.t}V${g.b}" stroke="var(--ink)" stroke-width="1.5"/>`;
+$('chart').innerHTML=s}
+/* rows for one moment: colour, name, value then, value now */
+const rowsAt=p=>S.anRes==='temp'?CHIPS().map(([k,n,c])=>[`background:var(${c})`,n,deg(p.T[k]),deg(T[k])]):top(S.anRes,p.v).slice(0,6).map(k=>[col(k),APPS[k].n,RES[S.anRes].f(p.v[S.anRes][k]),RES[S.anRes].f(V[S.anRes][k])]);
+function table(){$('t-at').textContent=S.at===NOW?'Latest sample':'At '+clock(H[S.range][S.at].t);
+$('t-b').innerHTML=rowsAt(H[S.range][S.at]).map(([c,n,a,b])=>`<tr><td><i class="dot" style="${c}"></i>${n}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`).join('')}
+const idx=e=>{const g=geo(),b=$('chart').getBoundingClientRect();return Math.round(Math.max(0,Math.min(1,(e.clientX-b.left-g.l)/(g.r-g.l)))*NOW)};
+function tip(e){const t=$('tip'),i=idx(e),p=H[S.range][i],g=geo(),px=g.l+(g.r-g.l)*i/NOW;t.hidden=false;t.style.left=(px>g.W/2?px-218:px+12)+'px';
+t.innerHTML=`<strong>${clock(p.t)}</strong>`+rowsAt(p).map(([c,n,a])=>`<div><i style="${c}"></i><b>${a}</b>${n}</div>`).join('')}
+
+/* terminal */
+function term(){
+$('tabs').innerHTML=Object.entries(ses).map(([k,s])=>`<button role="tab" id="tab-${k}" data-a="tab:${k}" aria-selected="${S.tab===k}">${s.n}</button>`).join('');
+$('term').classList.toggle('front',front);
+const s=ses[S.tab];
+$('out').innerHTML=S.tab==='pt'?'<em>C:\\portal></em> claude\n\n<b>Updated the order table and its tests.</b>\nAll 42 tests pass.\n\n<em>></em> ':
+`<em>C:\\machinewidget></em> claude\n\n<em>></em> add memory history to the widget\n\n<b>Reading the sampler and the chart code.</b>\n<em>  Read sampler and history files</em>\n\n`+
+{work:'<u>Working…</u>\n<em>  Editing the history buffer</em>',done:'<b>Done.</b> Memory history now keeps the last 24 hours.\nDo you want me to add the same for the GPU?\n\n<em>></em> ',idle:'<b>Done.</b> Memory history now keeps the last 24 hours.\nDo you want me to add the same for the GPU?\n\n<em>></em> ',
+ask:'<b>Claude wants to run: npm install</b>\nAllow this command?\n<button id="p-y" data-a="answer:y">1. Yes</button><button id="p-n" data-a="answer:n">2. No, and tell Claude what to do instead</button>'}[s.st]}
+
+/* alerts */
+function ding(){if(!S.sound||!ac)return;[660,880].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.13;o.frequency.value=f;g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.0001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.32)})}
+function toast(kind,sig,title,body,acts,keep){if(S.quiet||!S.running)return;const id=++tid;toasts=toasts.filter(t=>t.kind!==kind).concat({id,kind,sig,title,body,acts}).slice(-3);paint();ding();if(!keep)setTimeout(()=>drop(t=>t.id===id),12e3)}
+const drop=f=>{const n=toasts.length;toasts=toasts.filter(t=>!f(t));if(n!==toasts.length)paint()};
+function paint(){const old=new Set([...$('toasts').children].map(e=>e.id));for(const e of[...$('toasts').children])if(!toasts.some(t=>'toast-'+t.id===e.id))e.remove();
+for(const t of toasts)if(!old.has('toast-'+t.id)){const d=document.createElement('div');d.className='toast';d.id='toast-'+t.id;d.innerHTML=`<h3><i class="sig ${t.sig}"></i>${t.title}</h3><p>${t.body}</p><div class="row">${t.acts.map(a=>`<button class="b ${a[2]||''}" data-a="${a[1]}">${a[0]}</button>`).join('')}<button class="b" data-a="drop:${t.id}">Dismiss</button></div>`;$('toasts').append(d)}}
+function alerts(){
+const rule=(k,on,off,f)=>{if(on&&!hot[k]){hot[k]=1;f()}else if(off)hot[k]=0};
+const mp=sum('mem')/TOTAL*100,c=sum('cpu'),n=r=>APPS[top(r)[0]].n,see=r=>[['See what’s using it',`show:${r}.${top(r)[0]}`,'go']];
+hot.cn=c>=S.limCpu?(hot.cn||0)+1:0;
+rule('mem',mp>=S.limMem,mp<S.limMem-5,()=>toast('mem','crit',`Memory at ${Math.round(mp)}%`,`${n('mem')} is using the most, at ${RES.mem.f(V.mem[top('mem')[0]])}.`,see('mem')));
+rule('cpu',hot.cn>=4,c<S.limCpu-10,()=>toast('cpu','warn',`CPU has stayed above ${S.limCpu}%`,`${n('cpu')} is using ${RES.cpu.f(V.cpu[top('cpu')[0]])}.`,see('cpu')));
+rule('batt',lowBatt(),charge>S.limBatt+5,()=>toast('batt','crit',`Battery at ${Math.round(charge)}%`,`About ${left()} left. ${APPS[drain()].n} is likely using the most power.`,[['See battery','health:batt','go']]));
+rule('heat',tooHot(),T.cpu<S.limHeat-5,()=>toast('heat','crit',`CPU at ${deg(T.cpu)}`,'It is slowing down to protect itself. Check the vents.',[['See health','health:temps','go']]));
+rule('gpu',T.gpu>=S.limTemp,T.gpu<S.limTemp-5,()=>toast('gpu','warn',`GPU at ${Math.round(T.gpu)} °C`,`${n('gpu')} is running on the RTX 4060.`,see('gpu')))}
+
+function tick(){
+const o=SCN[S.scn].set||{};
+for(const r in V)IDS.forEach((k,i)=>{const b=S.ended.includes(k)?0:o[r]?.[k]??BASE[r][i];V[r][k]=Math.max(0,V[r][k]+(b-V[r][k])*.24+(b?(Math.random()-.5)*b*(r==='mem'?.006:.14):0))});
+for(const r of['cpu','gpu']){const t=sum(r);if(t>99)for(const k of IDS)V[r][k]*=99/t}
+const g=sum('gpu')/100;T.gpu+=(37+g*48-T.gpu)*.12;charge+=((SCN[S.scn].charge??CHARGE)-charge)*.35;T.cpu+=((SCN[S.scn].heat??46+sum('cpu')*.4)-T.cpu)*.2;watts+=(10+g*25-watts)*.25;
+ticks++;for(const k in STEP){const h=H[k];if(ticks%(STEP[k]/1e3)===0){h.push(0);h.shift()}h[NOW]={t:now(),v:structuredClone(V),T:{...T}}}
+if(S.running)alerts();live()}
+
+const cap=h=>$('cap').innerHTML=h;
+let jobs=[];const later=(f,ms)=>jobs.push(setTimeout(f,ms));
+function setSes(k,st){ses[k].st=st;ses[k].t=now();if(st==='work')drop(t=>t.kind==='claude');render()}
+const view=r=>RES[r]?r:r==='health'?'temp':S.anRes;
+const DO={
+open:r=>{S.open=S.open===r?null:r;S.app=null;S.chk=null;S.confirm=false;S.anRes=view(r)},
+rec:()=>{S.rec=!S.rec},
+stop:n=>{const d=DEV.find(d=>d[0]===n);S.stopped.push(n);toast('dev','good',`${n} stopped`,`Port ${d[2]} is free again.`,[])},
+chk:k=>{S.chk=S.chk===k?null:k},
+health:k=>{S.open='health';S.anRes='temp';S.chk=k;S.set=false;S.shown=true;if(S.mode==='strip')S.mode='panel';drop(t=>t.kind==='heat'||t.kind==='batt')},
+app:k=>{S.app=S.app===k?null:k;S.confirm=false},
+confirm:()=>{S.confirm=true},keep:()=>{S.confirm=false},
+end:k=>{const m=V.mem[k];S.ended.push(k);S.app=null;S.confirm=false;toast('end','good',`${APPS[k].n} ended`,`${RES.mem.f(m)} of memory is free again.`,[]);cap(`${APPS[k].n} is closed for this demo. Choose a situation above to bring it back.`)},
+set:()=>{S.set=!S.set;if(S.mode==='strip')S.mode='panel'},
+wide:()=>{S.mode=S.mode==='wide'?'panel':'wide';S.set=false;front=false;if(S.mode==='wide')cap('Drag the slider under the chart to any moment and the table shows what was running then.')},
+wideopen:()=>{S.mode='wide';S.shown=true;S.menu=false;S.set=false},
+strip:()=>{S.mode='strip';S.set=false},panel:()=>{S.mode='panel'},
+hide:()=>{S.shown=false;cap(`Hidden, but still watching and still alerting. Bring it back with ${keys()}, or from the bar-chart icon by the clock.`)},
+menu:()=>{S.menu=!S.menu},toggle:()=>{S.shown=!S.shown;S.menu=false},quiet:()=>{S.quiet=!S.quiet},startup:()=>{S.startup=!S.startup},
+quit:()=>{S.running=false;S.menu=false;toasts=[];paint();cap('The widget is off. Nothing is being watched. <button id="relaunch" data-a="launch">Start it again</button>')},
+launch:()=>{S.running=S.shown=true;cap(SCN[S.scn].c)},
+res:r=>{S.anRes=r},range:r=>{S.range=r;S.at=50},starts:()=>{starts=!starts},
+show:x=>{const[r,k]=x.split('.');S.open=S.anRes=r;S.app=k;S.confirm=false;S.set=false;S.shown=true;if(S.mode==='strip')S.mode='panel';drop(t=>t.kind===r)},
+drop:i=>drop(t=>t.id===+i),
+tab:k=>{S.tab=k},
+go:k=>{S.tab=k;front=true;if(S.mode==='wide')S.mode='panel';drop(t=>t.kind==='claude');if(ses[k].st==='done'){ses[k].st='idle';ses[k].t=now()}
+if(innerWidth<941)$('term').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});later(()=>{front=false;term()},2200)},
+answer:a=>{setSes('mw',a==='y'?'work':'idle');cap(a==='y'?'Permission given in the terminal, so the widget goes back to showing Claude at work.':'You said no, so Claude is idle and waiting for instructions.')},
+scn:k=>{S.scn=k;S.open=SCN[k].open;S.anRes=view(S.open);S.stopped=[];drop(()=>true);S.chk=SCN[k].chk??null;S.app=null;S.confirm=false;S.set=false;S.ended=[];cap(SCN[k].c)},
+fin:()=>claudeRun('done','warn','Claude finished in machinewidget','It asked a question and is waiting for you.'),
+perm:()=>claudeRun('ask','crit','Claude needs your permission','It wants to run npm install in machinewidget.'),
+boot:()=>{jobs.forEach(clearTimeout);jobs=[];S.menu=false;toasts=[];paint();const on=S.startup;$('boot').hidden=false;S.running=false;later(()=>{$('boot').hidden=true},1700);
+later(()=>{if(on){S.running=S.shown=true;cap('Back by itself after the restart, same size and same place.')}else cap('“Start with Windows” is off, so the widget stayed closed. <button id="relaunch" data-a="launch">Start it</button>');render()},2500);cap('Restarting the simulated PC.')}};
+function claudeRun(st,sig,title,body){S.tab='mw';setSes('mw','work');cap('Claude is working. Watch the bottom right corner.');
+later(()=>{ses.mw.ctx=Math.min(79,ses.mw.ctx+3);ses.mw.cost+=.21;setSes('mw',st);toast('claude',sig,title,body,[['Go to terminal','go:mw','go']],st==='ask');cap(!S.running?'The widget is off, so no alert appeared.':S.quiet?'Alerts are paused, so only the widget changed.':'The alert arrives, and the widget keeps showing it until you go to the terminal.')},2200)}
+
+document.addEventListener('click',e=>{
+try{ac??=new AudioContext();ac.resume()}catch{}
+const b=e.target.closest('[data-a]');
+if(!b){if(S.menu&&!e.target.closest('#menu')){S.menu=false;render()}return}
+const[a,...x]=b.dataset.a.split(':');DO[a](x.join(':'));render()});
+document.addEventListener('keydown',e=>{
+if(S.rec&&!/^(Control|Alt|Shift|Meta)/.test(e.key)){
+if(e.key!=='Escape'&&!(e.ctrlKey||e.altKey))return;
+e.preventDefault();if(e.key!=='Escape')S.key={c:e.ctrlKey,a:e.altKey,s:e.shiftKey,k:e.code};S.rec=false;render();return}
+if(S.running&&e.code===S.key.k&&e.ctrlKey===S.key.c&&e.altKey===S.key.a&&e.shiftKey===S.key.s){e.preventDefault();S.shown=!S.shown;cap(`${S.shown?'Shown':'Hidden'} with ${keys()}. In the real app this works from any window.`);render();return}
+if(e.key==='Escape'&&S.menu){S.menu=false;render();$('tray').focus()}});
+$('w').addEventListener('input',e=>{const t=e.target;
+if(t.id==='scrub'){S.at=+t.value;draw();table();return}
+const k=t.dataset.s;if(!k)return;S[k]=t.type==='checkbox'?t.checked:+t.value;if(t.type==='range')$('w').querySelector(`[data-lim=${k}]`).textContent=t.value+t.dataset.u});
+$('w').addEventListener('pointermove',e=>{if(e.target.closest('#chart'))tip(e);else if($('tip'))$('tip').hidden=true});
+$('w').addEventListener('pointerleave',()=>{if($('tip'))$('tip').hidden=true});
+$('w').addEventListener('pointerdown',e=>{
+if(e.target.closest('#chart')){S.at=idx(e);$('scrub').value=S.at;draw();table();return}
+const d=e.target.closest('[data-drag]');if(!d||e.target.closest('button')||innerWidth<941)return;
+const w=$('w'),ox=e.clientX-w.offsetLeft,oy=e.clientY-w.offsetTop;d.setPointerCapture(e.pointerId);
+d.onpointermove=m=>{S.pos=[m.clientX-ox,m.clientY-oy];place()};d.onpointerup=d.onpointercancel=()=>{d.onpointermove=null}});
+/* keep the widget on the desktop whatever its size */
+function place(){const w=$('w'),k=$('desk');if(!S.pos||innerWidth<941){w.style.left=w.style.top='';return}
+w.style.left=Math.max(8,Math.min(S.pos[0],k.clientWidth-w.offsetWidth-8))+'px';w.style.top=Math.max(8,Math.min(S.pos[1],Math.max(8,k.clientHeight-w.offsetHeight-56)))+'px'}
+const ro=new ResizeObserver(()=>{place();if($('chart'))draw()});ro.observe($('desk'));
+
+const KEEP=['mode','open','scn','startup','ontop','sound','cputemp','limMem','limCpu','limHeat','limTemp','limBatt','key','anRes','range','pos'];
+const start=d=>{for(const k of KEEP)if(d&&k in d)S[k]=d[k];cap(SCN[S.scn].c);render();setInterval(tick,1000)};
+const hr=window.claude?.hot;hr?.snapshot(()=>Object.fromEntries(KEEP.map(k=>[k,S[k]])));
+hr?.ready?hr.ready(start):start(hr?.data);
+}
+</script>
+</body>
+</html>
