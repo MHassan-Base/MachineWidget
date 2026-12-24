@@ -7,15 +7,12 @@ namespace MachineWidget.Tests;
 
 public sealed class SettingsStoreTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "MachineWidgetTests-" + Guid.NewGuid());
+    private readonly TempFolder _folder = new();
     private readonly SettingsStore _store;
 
-    public SettingsStoreTests() => _store = new SettingsStore(_folder);
+    public SettingsStoreTests() => _store = new SettingsStore(_folder.Path);
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
-    }
+    public void Dispose() => _folder.Dispose();
 
     [Fact]
     public void First_run_uses_the_defaults()
@@ -35,7 +32,7 @@ public sealed class SettingsStoreTests : IDisposable
         };
         _store.Save(settings);
         Assert.Equal(settings, _store.Load());
-        Assert.Single(Directory.GetFiles(_folder));
+        Assert.Single(Directory.GetFiles(_folder.Path));
     }
 
     [Theory]
@@ -46,8 +43,16 @@ public sealed class SettingsStoreTests : IDisposable
     [InlineData("{ \"Key\": null }")]
     public void A_damaged_file_falls_back_to_the_defaults(string content)
     {
-        Directory.CreateDirectory(_folder);
-        File.WriteAllText(Path.Combine(_folder, "settings.json"), content);
+        File.WriteAllText(_folder.File("settings.json"), content);
         Assert.Equal(new Settings(), _store.Load());
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_written_does_not_stop_the_widget()
+    {
+        _store.Save(new Settings());
+        using (File.Open(_folder.File("settings.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            _store.Save(new Settings { Sound = false });
+        Assert.True(_store.Load().Sound);
     }
 }

@@ -1,0 +1,66 @@
+<UserControl x:Class="MachineWidget.App.DevTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:MachineWidget.App">
+    <StackPanel>
+        <TextBlock Text="{Binding Dev.Summary}" FontWeight="SemiBold" Margin="0,12,0,2" TextWrapping="Wrap"/>
+        <ItemsControl ItemsSource="{Binding Dev.Sessions}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type app:DevSession}">
+                    <Border Style="{DynamicResource ListRow}" Padding="0,6">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{DynamicResource SmallButton}" Background="{DynamicResource Tile}" Content="Open terminal"
+                                    Margin="14,0,0,0" VerticalAlignment="Center" CommandParameter="{Binding Id}"
+                                    Command="{Binding DataContext.OpenTerminal, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Text}" Style="{DynamicResource Detail}"/>
+                                <ProgressBar x:Name="Bar" Style="{DynamicResource ThinBar}" Value="{Binding Context, Mode=OneWay}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsNearlyFull}" Value="True">
+                            <Setter TargetName="Bar" Property="Foreground" Value="{DynamicResource Amber}"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="Running servers" FontWeight="SemiBold" Margin="0,12,0,2"/>
+        <ItemsControl ItemsSource="{Binding Dev.Servers}" Focusable="False">
+            <ItemsControl.Style>
+                <Style TargetType="ItemsControl">
+                    <Style.Triggers>
+                        <Trigger Property="HasItems" Value="False">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate>
+                                        <TextBlock Text="None running."/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.Style>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type app:DevServerRow}">
+                    <Border Style="{DynamicResource ListRow}" Padding="0,6">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{DynamicResource SmallButton}" Background="{DynamicResource Tile}" Content="Stop"
+                                    Margin="14,0,0,0" VerticalAlignment="Center" CommandParameter="{Binding Server}"
+                                    AutomationProperties.Name="{Binding Name, StringFormat=Stop {0}}"
+                                    Command="{Binding DataContext.StopServer, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Text}" Style="{DynamicResource Detail}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

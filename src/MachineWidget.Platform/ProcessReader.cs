@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace MachineWidget.Platform;
 
 /// <summary>One process at one moment. <paramref name="Started"/> tells apart processes that reuse an id.</summary>
-public readonly record struct ProcessUse(int Pid, long Started, TimeSpan Cpu, long PrivateBytes, long IoBytes);
+public readonly record struct ProcessUse(int Pid, long Started, TimeSpan Cpu, long PrivateBytes, long IoBytes, int Parent);
 
 /// <summary>Reads every process, protected ones included, in a single system call.</summary>
 public sealed unsafe partial class ProcessReader
@@ -58,7 +58,8 @@ public sealed unsafe partial class ProcessReader
                 entry->CreateTime,
                 TimeSpan.FromTicks(entry->UserTime + entry->KernelTime),
                 entry->WorkingSetPrivateSize,
-                entry->ReadTransferCount + entry->WriteTransferCount));
+                entry->ReadTransferCount + entry->WriteTransferCount,
+                (int)entry->ParentProcessId));
             if (entry->NextEntryOffset == 0) return processes;
         }
     }
@@ -91,6 +92,7 @@ public sealed unsafe partial class ProcessReader
         [FieldOffset(40)] public long UserTime;
         [FieldOffset(48)] public long KernelTime;
         [FieldOffset(80)] public nint ProcessId;
+        [FieldOffset(88)] public nint ParentProcessId;
         [FieldOffset(232)] public long ReadTransferCount;
         [FieldOffset(240)] public long WriteTransferCount;
     }

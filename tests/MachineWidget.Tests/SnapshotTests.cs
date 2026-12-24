@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MachineWidget.App;
 using MachineWidget.Core;
+using MachineWidget.Platform;
 using static MachineWidget.Tests.Samples;
 
 namespace MachineWidget.Tests;
@@ -23,7 +24,8 @@ public class SnapshotTests
             var suffix = dark ? "dark" : "light";
 
             var widget = NewWidget();
-            widget.Show(Calm, []);
+            ClaudeSession[] sessions = [Session(SessionState.Working), Session(SessionState.Idle) with { Id = "s2", Name = "portal" }];
+            widget.Show(Calm, sessions);
             var card = Draw(widget, $"card-{suffix}");
             Assert.Equal(360, card.ActualWidth);
             Assert.All(TextColours(card), colour => Assert.Equal(dark, Brightness(colour) > 0.5));
@@ -33,12 +35,17 @@ public class SnapshotTests
             Draw(widget, $"card-alert-{suffix}");
 
             widget.ToggleDetails.Execute(null);
-            for (var i = 0; i < 90; i++) widget.Show(BusyHour(i), []);
+            for (var i = 0; i < 90; i++) widget.Show(BusyHour(i), sessions);
             widget.ShowHealth([HealthRules.Battery(52007, 34428), HealthRules.Storage("SSD", true, 527, 953), HealthRules.Network("Wi-Fi"),
                 HealthRules.Crashes(0), HealthRules.Protection([("Windows Defender", true), ("Norton 360", false)])]);
             Draw(widget, $"more-history-{suffix}");
             widget.Tab = WidgetTab.Health;
             Draw(widget, $"more-health-{suffix}");
+            widget.ShowDev(
+                new UsageTotals(4.37, 38, new Dictionary<string, SessionUsage> { ["s1"] = new(1.84, 62), ["s2"] = new(2.53, 84) }),
+                [new DevServer("orders-api", 3000, 1), new DevServer("portal", 5173, 2)]);
+            widget.Tab = WidgetTab.Dev;
+            Draw(widget, $"more-dev-{suffix}");
             widget.Tab = WidgetTab.Settings;
             var details = Draw(widget, $"more-settings-{suffix}");
             Assert.Equal(800, details.ActualWidth);

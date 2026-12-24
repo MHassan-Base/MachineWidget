@@ -98,6 +98,41 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
+        <DataTemplate x:Key="SessionTemplate" DataType="{x:Type app:SessionRow}">
+            <Button Height="38" Padding="11,0" VerticalContentAlignment="Center" ToolTip="Open terminal" CommandParameter="{Binding Id}"
+                    Command="{Binding DataContext.OpenTerminal, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PlainButton}">
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Tile}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <DockPanel>
+                    <Border x:Name="Dot" Width="10" Height="10" CornerRadius="5" Background="{DynamicResource Rule}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="14" Foreground="{DynamicResource Soft}" Margin="10,0,0,0"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static core:SessionState.Working}">
+                    <Setter TargetName="Dot" Property="Background" Value="Transparent"/>
+                    <Setter TargetName="Dot" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="Dot" Property="BorderThickness" Value="2.5"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static core:SessionState.Finished}">
+                    <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Accent}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static core:SessionState.Asking}">
+                    <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Amber}"/>
+                    <Setter TargetName="Dot" Property="CornerRadius" Value="2"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
         <DataTemplate x:Key="ChipTemplate" DataType="{x:Type app:TileViewModel}">
             <Button Style="{StaticResource PlainButton}" Width="84" Height="36" Margin="0,0,6,0"
                     Command="{Binding DataContext.OpenMetric, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -167,6 +202,11 @@
 
                 <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource RowTemplate}" Height="182"
                               Margin="16,12,16,0" Focusable="False"/>
+
+                <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Padding="16,6,16,10"
+                        Visibility="{Binding HasItems, ElementName=SessionList, Converter={StaticResource ShowWhen}}">
+                    <ItemsControl x:Name="SessionList" ItemsSource="{Binding Sessions}" ItemTemplate="{StaticResource SessionTemplate}" Focusable="False"/>
+                </Border>
             </StackPanel>
 
             <Border x:Name="SidePanel" Width="440" BorderBrush="{DynamicResource Rule}" BorderThickness="1,0,0,0" Padding="20,14" Visibility="Collapsed">
@@ -176,6 +216,9 @@
                     </TabItem>
                     <TabItem Header="Health" Tag="{x:Static app:WidgetTab.Health}">
                         <app:HealthTab/>
+                    </TabItem>
+                    <TabItem Header="Dev" Tag="{x:Static app:WidgetTab.Dev}">
+                        <app:DevTab/>
                     </TabItem>
                     <TabItem Header="Settings" Tag="{x:Static app:WidgetTab.Settings}">
                         <app:SettingsTab DataContext="{Binding Settings}"/>

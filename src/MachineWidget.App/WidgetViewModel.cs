@@ -62,17 +62,23 @@ public sealed class RowViewModel : Observable
     public override string ToString() => $"{Label} {Value}";
 }
 
+public sealed record SessionRow(string Id, string Name, string Text, SessionState State);
+
 /// <summary>What the widget says about the latest sample.</summary>
 public sealed class WidgetViewModel : Observable
 {
-    private const int RowCount = 4;
+    private const int RowCount = 4, SessionCount = 3;
+
+    private static readonly SessionState[] MostUrgentFirst =
+        [SessionState.Asking, SessionState.Finished, SessionState.Working, SessionState.Idle];
 
     /// <summary>Below this an app would only show as zero.</summary>
     private const double Noticeable = 0.04;
 
-    private readonly Func<string, Task<EndResult>> _endApp;
+    private readonly IWidgetHost _host;
     private readonly History _history = new();
     private IReadOnlyList<HealthRow> _healthRows = [];
+    private IReadOnlyList<ClaudeSession> _claude = [];
     private Sample? _sample, _pinned;
     private Alert? _alert;
     private (string Id, string Name, RowKind Kind)? _ending;
@@ -84,11 +90,12 @@ public sealed class WidgetViewModel : Observable
     private string? _actionLabel;
     private HistoryView? _historyView;
     private IReadOnlyList<HealthRow> _health = [];
+    private IReadOnlyList<SessionRow> _sessions = [];
     private int _moment, _lastMoment;
 
-    public WidgetViewModel(Settings saved, SettingsViewModel settings, Func<string, Task<EndResult>> endApp)
+    public WidgetViewModel(Settings saved, SettingsViewModel settings, IWidgetHost host)
     {
-        (_metric, _mode, _tab, Settings, _endApp) = (saved.Metric, saved.Mode, saved.Tab, settings, endApp);
+        (_metric, _mode, _tab, Settings, _host) = (saved.Metric, saved.Mode, saved.Tab, settings, host);
         Tiles =
         [
             new(Metric.Cpu, "CPU", "CPU"), new(Metric.Memory, "Memory", "Mem"),
@@ -120,6 +127,8 @@ public sealed class WidgetViewModel : Observable
             _pinned = null;
             Refresh();
         });
+        OpenTerminal = new(host.OpenTerminal);
+        StopServer = new(server => _ = StopAsync(server));
         Act = new(() =>
         {
             if (_pinned is not null) KeepApp.Execute(null);
@@ -129,6 +138,7 @@ public sealed class WidgetViewModel : Observable
     }
 
     public SettingsViewModel Settings { get; }
+    public DevViewModel Dev { get; } = new();
     public IReadOnlyList<TileViewModel> Tiles { get; }
     public IReadOnlyList<RowViewModel> Rows { get; }
     public Command<Metric> SelectMetric { get; }
@@ -140,6 +150,9 @@ public sealed class WidgetViewModel : Observable
 
     /// <summary>Drops any question and returns to now.</summary>
     public Command KeepApp { get; }
+
+    public Command<string> OpenTerminal { get; }
+    public Command<DevServer> StopServer { get; }
 
     /// <summary>Does what the header's button says.</summary>
     public Command Act { get; }
@@ -164,7 +177,8 @@ public sealed class WidgetViewModel : Observable
 
     /// <summary>The chart's content, kept up to date only while it is on screen.</summary>
     public HistoryView? History { get => _historyView; private set => Set(ref _historyView, value); }
-    public IReadOnlyList<HealthRow> Health { get => _health; private set => Set(ref _health, value); }
+    public IReadOnlyList<HealthRow> Health { get => _health; private set => SetList(ref _health, value); }
+    public IReadOnlyList<SessionRow> Sessions { get => _sessions; private set => SetList(ref _sessions, value); }
     public int LastMoment { get => _lastMoment; private set => Set(ref _lastMoment, value); }
 
     /// <summary>The position in the last hour being looked at. The last one is now.</summary>
@@ -184,9 +198,11 @@ public sealed class WidgetViewModel : Observable
     public IReadOnlyList<Alert> Show(Sample sample, IReadOnlyList<ClaudeSession> sessions)
     {
         _sample = sample;
+        _claude = [.. sessions.OrderBy(s => Array.IndexOf(MostUrgentFirst, s.State))];
         _history.Add(sample);
         var alerts = Alerts.Evaluate(sample, sessions, Settings.Level);
         _alert = alerts.FirstOrDefault();
+        Sessions = [.. _claude.Take(SessionCount).Select(s => new SessionRow(s.Id, s.Name, Doing(s, sample.At), s.State))];
         Refresh();
         return alerts;
     }
@@ -197,10 +213,27 @@ public sealed class WidgetViewModel : Observable
         Refresh();
     }
 
+    public void ShowDev(UsageTotals usage, IReadOnlyList<DevServer> servers) => Dev.Show(usage, _claude, servers);
+
     public void Do(AlertAction action)
     {
         if (action.Kind == ActionKind.EndApp) AskAbout(action.Target);
+        else _host.OpenTerminal(action.Target);
     }
+
+    private async Task StopAsync(DevServer server)
+    {
+        if (await _host.StopServerAsync(server) == EndResult.Refused) Dev.Refuse(server);
+    }
+
+    private static string Doing(ClaudeSession session, DateTimeOffset now) => session.State switch
+    {
+        SessionState.Asking => "Waiting for your OK",
+        SessionState.Finished => "Finished",
+        SessionState.Idle => "Idle",
+        _ when now - session.Since < TimeSpan.FromMinutes(1) => "Working, just now",
+        _ => $"Working, {Format.Duration(TimeSpan.FromMinutes(Math.Floor((now - session.Since).TotalMinutes)))}",
+    };
 
     private void AskAbout(string appId)
     {
@@ -218,7 +251,7 @@ public sealed class WidgetViewModel : Observable
         _ending = asked with { Kind = RowKind.Ending };
         Refresh();
 
-        var result = await _endApp(asked.Id);
+        var result = await _host.EndAppAsync(asked.Id);
         _ending = result == EndResult.Refused ? asked with { Kind = RowKind.Refused } : null;
         Refresh();
     }
@@ -264,7 +297,7 @@ public sealed class WidgetViewModel : Observable
     {
         var rows = _healthRows.ToList();
         rows.Insert(rows[0].Name == "Battery" ? 1 : 0, HealthRules.Temperature(heat));
-        if (!rows.SequenceEqual(Health)) Health = rows;
+        Health = rows;
     }
 
     private static void Fill(TileViewModel tile, Sample sample)

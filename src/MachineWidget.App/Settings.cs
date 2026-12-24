@@ -8,7 +8,7 @@ namespace MachineWidget.App;
 
 public enum WidgetMode { Card, More, Pill }
 
-public enum WidgetTab { History, Health, Settings }
+public enum WidgetTab { History, Health, Dev, Settings }
 
 /// <summary>A key combination that works from any app.</summary>
 public sealed record Shortcut(ModifierKeys Modifiers, Key Key)
@@ -64,10 +64,17 @@ public sealed class SettingsStore(string folder)
     /// <summary>Writes beside the file and swaps, so a crash never leaves half a file.</summary>
     public void Save(Settings settings)
     {
-        Directory.CreateDirectory(folder);
-        var draft = _file + ".new";
-        File.WriteAllBytes(draft, JsonSerializer.SerializeToUtf8Bytes(settings, SettingsJson.Default.Settings));
-        File.Move(draft, _file, overwrite: true);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var draft = _file + ".new";
+            File.WriteAllBytes(draft, JsonSerializer.SerializeToUtf8Bytes(settings, SettingsJson.Default.Settings));
+            File.Move(draft, _file, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A full or locked disk costs a preference, not the widget. The next change saves everything again.
+        }
     }
 }
 

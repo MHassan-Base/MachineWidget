@@ -15,6 +15,12 @@ public abstract class Observable : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
         return true;
     }
+
+    /// <summary>Replaces a list only when its items differ, so the view keeps its rows and the keyboard its place.</summary>
+    protected void SetList<T>(ref IReadOnlyList<T> field, IReadOnlyList<T> value, [CallerMemberName] string? property = null)
+    {
+        if (!field.SequenceEqual(value)) Set(ref field, value, property);
+    }
 }
 
 public sealed class Command(Action run) : ICommand

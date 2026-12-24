@@ -22,7 +22,7 @@ public class SamplerTests
         Gpu: 0, DiskMb: 500, MemoryGb: 9, MemoryTotalGb: 15, Samples.Calm.Heat, null);
 
     private static ProcessUse Process(int pid, double cpuSeconds, long memory = Gb, long io = 0, long started = 1) =>
-        new(pid, started, TimeSpan.FromSeconds(cpuSeconds), memory, io);
+        new(pid, started, TimeSpan.FromSeconds(cpuSeconds), memory, io, Parent: 0);
 
     private Sample Next(Readings readings)
     {

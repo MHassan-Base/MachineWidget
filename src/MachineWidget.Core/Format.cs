@@ -20,6 +20,8 @@ public static class Format
 
     public static string Watts(double value) => Number(value, "0") + " W";
 
+    public static string Dollars(double value) => "$" + Number(value, "0.00");
+
     public static string Degrees(double? value) => value is { } degrees ? Number(degrees, "0") + "°" : Missing;
 
     public static string Duration(TimeSpan value)

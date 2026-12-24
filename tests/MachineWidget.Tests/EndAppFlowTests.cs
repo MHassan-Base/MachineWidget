@@ -7,17 +7,12 @@ namespace MachineWidget.Tests;
 
 public class EndAppFlowTests
 {
-    private readonly List<string> _ended = [];
-    private readonly TaskCompletionSource<EndResult> _result = new();
+    private readonly FakeHost _host = new();
     private readonly WidgetViewModel _widget;
 
     public EndAppFlowTests()
     {
-        _widget = NewWidget(endApp: id =>
-        {
-            _ended.Add(id);
-            return _result.Task;
-        });
+        _widget = NewWidget(host: _host);
         _widget.Show(Calm, []);
     }
 
@@ -35,7 +30,7 @@ public class EndAppFlowTests
 
         _widget.KeepApp.Execute(null);
         Assert.Equal(["Windows", "Chrome", "Node"], Labels);
-        Assert.Empty(_ended);
+        Assert.Empty(_host.Asked);
     }
 
     [Fact]
@@ -52,10 +47,10 @@ public class EndAppFlowTests
     {
         _widget.AskToEnd.Execute("chrome");
         _widget.ConfirmEnd.Execute(null);
-        Assert.Equal(["chrome"], _ended);
+        Assert.Equal(["chrome"], _host.Asked);
         Assert.Equal("Ending Chrome", _widget.Rows[1].Label);
 
-        _result.SetResult(EndResult.Ended);
+        _host.Result.SetResult(EndResult.Ended);
         await Task.Yield();
         Assert.Equal("Chrome", _widget.Rows[1].Label);
     }
@@ -65,7 +60,7 @@ public class EndAppFlowTests
     {
         _widget.AskToEnd.Execute("chrome");
         _widget.ConfirmEnd.Execute(null);
-        _result.SetResult(EndResult.Refused);
+        _host.Result.SetResult(EndResult.Refused);
         await Task.Yield();
         _widget.Show(Calm, []);
         Assert.Equal((RowKind.Refused, "Couldn't end Chrome"), (_widget.Rows[1].Kind, _widget.Rows[1].Label));

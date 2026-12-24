@@ -11,12 +11,15 @@ public sealed class Sampler(Func<Readings> read, AppCatalog catalog, int process
     /// <summary>A longer gap means the PC slept, so totals from before it say nothing about now.</summary>
     private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(5);
 
-    private Dictionary<int, ProcessUse> _previous = [];
+    private volatile Dictionary<int, ProcessUse> _previous = [];
     private DateTimeOffset _previousAt;
     private volatile Dictionary<string, List<ProcessUse>> _processesByApp = [];
 
     public IReadOnlyList<ProcessUse> ProcessesOf(string appId) =>
         _processesByApp.TryGetValue(appId, out var processes) ? processes : [];
+
+    /// <summary>A process as of the latest sample.</summary>
+    public ProcessUse? Find(int pid) => _previous.TryGetValue(pid, out var process) ? process : null;
 
     public Sample Next()
     {
