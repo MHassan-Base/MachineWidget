@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/MachineWidget.Core/MachineWidget.Core.csproj" />
+    <Project Path="src/MachineWidget.Platform/MachineWidget.Platform.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MachineWidget.Tests/MachineWidget.Tests.csproj" />
