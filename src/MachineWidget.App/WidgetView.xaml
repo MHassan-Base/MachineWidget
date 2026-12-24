@@ -5,6 +5,9 @@
              xmlns:core="clr-namespace:MachineWidget.Core;assembly=MachineWidget.Core"
              FontFamily="{DynamicResource TextFont}" FontSize="15" Foreground="{DynamicResource Ink}"
              TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True" AutomationProperties.Name="Machine widget">
+    <UserControl.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding KeepApp}"/>
+    </UserControl.InputBindings>
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="ShowWhen"/>
 
@@ -57,15 +60,41 @@
         <DataTemplate x:Key="RowTemplate" DataType="{x:Type app:RowViewModel}">
             <Grid Height="40" Margin="0,0,0,4" Visibility="{Binding IsShown, Converter={StaticResource ShowWhen}}">
                 <app:Gauge x:Name="Bar" Fill="{Binding Share}" Track="{DynamicResource Tile}" Low="{DynamicResource Low}"/>
-                <DockPanel Margin="11,0" VerticalAlignment="Center">
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Margin="8,0,0,0" Typography.NumeralAlignment="Tabular"/>
-                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                <DockPanel Margin="11,0,4,0">
+                    <StackPanel x:Name="Answers" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Button x:Name="EndIt" Style="{StaticResource DangerButton}" Content="End it" Margin="0,0,4,0"
+                                Command="{Binding DataContext.ConfirmEnd, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        <Button x:Name="Keep" Style="{StaticResource SmallButton}" Content="Keep"
+                                Command="{Binding DataContext.KeepApp, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Margin="8,0,7,0" VerticalAlignment="Center"
+                               Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
+                <Button x:Name="Ask" Style="{StaticResource PlainButton}" Visibility="Collapsed" ToolTip="End this app"
+                        AutomationProperties.Name="{Binding Label, StringFormat=End {0}}" CommandParameter="{Binding AppId}"
+                        Command="{Binding DataContext.AskToEnd, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <Border x:Name="Outline" BorderBrush="{DynamicResource Accent}" CornerRadius="9"/>
+                </Button>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
                     <Setter TargetName="Bar" Property="Low" Value="{DynamicResource High}"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static app:RowKind.Endable}">
+                    <Setter TargetName="Ask" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static app:RowKind.Question}">
+                    <Setter TargetName="Answers" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static app:RowKind.Refused}">
+                    <Setter TargetName="Answers" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="EndIt" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Keep" Property="Content" Value="OK"/>
+                </DataTrigger>
+                <Trigger SourceName="Ask" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Outline" Property="BorderThickness" Value="1"/>
+                </Trigger>
             </DataTemplate.Triggers>
         </DataTemplate>
 
@@ -105,8 +134,20 @@
                                 CommandParameter="{x:Static app:WidgetMode.Pill}" ToolTip="Shrink" AutomationProperties.Name="Shrink to a pill">
                             <Path Style="{StaticResource Icon}" Data="M4,10 H16"/>
                         </Button>
-                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Subtitle}" Margin="0,0,8,0"
-                                   VerticalAlignment="Center" Style="{StaticResource QuietWhenCalm}"/>
+                        <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,8,0">
+                            <Button DockPanel.Dock="Right" Content="{Binding ActionLabel}" Command="{Binding Act}" MinHeight="36" Margin="12,0,0,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActionLabel}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <TextBlock Text="{Binding Subtitle}" VerticalAlignment="Center" Style="{StaticResource QuietWhenCalm}"/>
+                        </DockPanel>
                     </Grid>
                 </Border>
 

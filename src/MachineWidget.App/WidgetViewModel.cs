@@ -1,4 +1,5 @@
 using MachineWidget.Core;
+using MachineWidget.Platform;
 
 namespace MachineWidget.App;
 
@@ -27,23 +28,40 @@ public sealed class TileViewModel(Metric metric, string name, string shortName) 
     public override string ToString() => Name;
 }
 
+public enum RowKind { Plain, Endable, Question, Ending, Refused }
+
+public sealed record RowContent(string Label, string Value = "", double Share = 0, RowKind Kind = RowKind.Plain, string? AppId = null);
+
 public sealed class RowViewModel : Observable
 {
+    private RowContent? _content;
     private string _label = "", _value = "";
     private double _share;
+    private RowKind _kind;
+    private string? _appId;
     private bool _isShown;
 
     public string Label { get => _label; private set => Set(ref _label, value); }
     public string Value { get => _value; private set => Set(ref _value, value); }
     public double Share { get => _share; private set => Set(ref _share, value); }
+    public RowKind Kind { get => _kind; private set => Set(ref _kind, value); }
+    public string? AppId { get => _appId; private set => Set(ref _appId, value); }
     public bool IsShown { get => _isShown; private set => Set(ref _isShown, value); }
 
-    public void Show(string label, string value, double share)
+    /// <summary>What the row says, or null to hide it.</summary>
+    public RowContent? Content
     {
-        (Label, Value, Share, IsShown) = (label, value, share, true);
+        set
+        {
+            if (_content == value) return;
+            _content = value;
+            IsShown = value is not null;
+            if (value is not null) (Label, Value, Share, Kind, AppId) = value;
+        }
     }
 
-    public void Hide() => IsShown = false;
+    /// <summary>What a screen reader calls the item.</summary>
+    public override string ToString() => $"{Label} {Value}";
 }
 
 /// <summary>What the widget says about the latest sample.</summary>
@@ -54,14 +72,19 @@ public sealed class WidgetViewModel : Observable
     /// <summary>Below this an app would only show as zero.</summary>
     private const double Noticeable = 0.04;
 
+    private readonly Func<string, Task<EndResult>> _endApp;
     private Sample? _sample;
+    private Alert? _alert;
+    private (string Id, string Name, RowKind Kind)? _ending;
     private Metric _metric = Metric.Memory;
     private WidgetMode _mode;
     private Tone _tone;
     private string _headline = "", _subtitle = "";
+    private string? _actionLabel;
 
-    public WidgetViewModel()
+    public WidgetViewModel(Func<string, Task<EndResult>> endApp)
     {
+        _endApp = endApp;
         Tiles =
         [
             new(Metric.Cpu, "CPU", "CPU"), new(Metric.Memory, "Memory", "Mem"),
@@ -71,6 +94,7 @@ public sealed class WidgetViewModel : Observable
         SelectMetric = new(metric =>
         {
             _metric = metric;
+            _ending = null;
             Refresh();
         });
         OpenMetric = new(metric =>
@@ -78,7 +102,22 @@ public sealed class WidgetViewModel : Observable
             SelectMetric.Execute(metric);
             Mode = WidgetMode.Card;
         });
-        SetMode = new(mode => Mode = mode);
+        SetMode = new(mode =>
+        {
+            Mode = mode;
+            KeepApp!.Execute(null);
+        });
+        AskToEnd = new(AskAbout);
+        ConfirmEnd = new(() => _ = EndAsync());
+        KeepApp = new(() =>
+        {
+            _ending = null;
+            Refresh();
+        });
+        Act = new(() =>
+        {
+            if (_alert?.Action is { Kind: ActionKind.EndApp, Target: var app }) AskAbout(app);
+        });
     }
 
     public IReadOnlyList<TileViewModel> Tiles { get; }
@@ -86,19 +125,49 @@ public sealed class WidgetViewModel : Observable
     public Command<Metric> SelectMetric { get; }
     public Command<Metric> OpenMetric { get; }
     public Command<WidgetMode> SetMode { get; }
+    public Command<string> AskToEnd { get; }
+    public Command ConfirmEnd { get; }
+    public Command KeepApp { get; }
+
+    /// <summary>Does what the header's button says.</summary>
+    public Command Act { get; }
 
     public WidgetMode Mode { get => _mode; private set => Set(ref _mode, value); }
     public Tone Tone { get => _tone; private set => Set(ref _tone, value); }
     public string Headline { get => _headline; private set => Set(ref _headline, value); }
     public string Subtitle { get => _subtitle; private set => Set(ref _subtitle, value); }
 
+    /// <summary>The header button's text, or null when there is nothing to do.</summary>
+    public string? ActionLabel { get => _actionLabel; private set => Set(ref _actionLabel, value); }
+
     public void Show(Sample sample, IReadOnlyList<ClaudeSession> sessions)
     {
         _sample = sample;
-        var alert = Alerts.Evaluate(sample, sessions, AlertLevel.Normal).FirstOrDefault();
-        (Tone, Headline, Subtitle) = alert is null
+        _alert = Alerts.Evaluate(sample, sessions, AlertLevel.Normal).FirstOrDefault();
+        (Tone, Headline, Subtitle) = _alert is null
             ? (Tone.Calm, "All good", Calm(sample))
-            : (alert.Tone, alert.Title, alert.Text);
+            : (_alert.Tone, _alert.Title, _alert.Text);
+        ActionLabel = _alert?.Action?.Label;
+        Refresh();
+    }
+
+    private void AskAbout(string appId)
+    {
+        if (_sample?.Apps.FirstOrDefault(a => a.Id == appId) is not { CanEnd: true } app) return;
+        if (_metric == Metric.Heat) _metric = Metric.Cpu;
+        Mode = WidgetMode.Card;
+        _ending = (app.Id, app.Name, RowKind.Question);
+        Refresh();
+    }
+
+    private async Task EndAsync()
+    {
+        if (_ending is not { Kind: RowKind.Question } asked) return;
+        _ending = asked with { Kind = RowKind.Ending };
+        Refresh();
+
+        var result = await _endApp(asked.Id);
+        _ending = result == EndResult.Refused ? asked with { Kind = RowKind.Refused } : null;
         Refresh();
     }
 
@@ -109,11 +178,7 @@ public sealed class WidgetViewModel : Observable
 
         foreach (var tile in Tiles) Fill(tile, sample);
         var rows = _metric == Metric.Heat ? HeatRows(sample) : AppRows(sample);
-        for (var i = 0; i < RowCount; i++)
-        {
-            if (i < rows.Count) Rows[i].Show(rows[i].Label, rows[i].Value, rows[i].Share);
-            else Rows[i].Hide();
-        }
+        for (var i = 0; i < RowCount; i++) Rows[i].Content = rows.ElementAtOrDefault(i);
     }
 
     private static void Fill(TileViewModel tile, Sample sample)
@@ -132,31 +197,49 @@ public sealed class WidgetViewModel : Observable
         tile.TopShare = total > 0 ? Math.Min(1, sample.Apps.Max(a => Use(a, tile.Metric)) / total) : 0;
     }
 
-    private List<(string Label, string Value, double Share)> AppRows(Sample sample)
+    private List<RowContent> AppRows(Sample sample)
     {
+        if (!sample.Apps.Any(a => a.Id == _ending?.Id)) _ending = null;
+
         var total = Total(sample, _metric);
-        return
-        [
-            .. sample.Apps
-                .Select(app => (app.Name, Use: Use(app, _metric)))
-                .Where(app => app.Use > Noticeable)
-                .OrderByDescending(app => app.Use)
-                .Take(RowCount)
-                .Select(app => (app.Name, Text(app.Use, _metric), Math.Min(1, app.Use / total))),
-        ];
+        var rows = sample.Apps
+            .Select(app => (App: app, Use: Use(app, _metric)))
+            .Where(row => row.Use > Noticeable)
+            .OrderByDescending(row => row.Use)
+            .Take(RowCount)
+            .Select(row => row.App.Id == _ending?.Id ? EndingRow() : new RowContent(
+                row.App.Name, Text(row.Use, _metric), Math.Min(1, row.Use / total),
+                row.App.CanEnd ? RowKind.Endable : RowKind.Plain, row.App.Id))
+            .ToList();
+
+        // The question must not slide away from under the pointer when the ranking changes.
+        if (_ending is { } ending && !rows.Exists(row => row.AppId == ending.Id)) rows.Insert(0, EndingRow());
+        return rows;
     }
 
-    private static List<(string Label, string Value, double Share)> HeatRows(Sample sample) =>
+    private RowContent EndingRow()
+    {
+        var (id, name, kind) = _ending!.Value;
+        var label = kind switch
+        {
+            RowKind.Question => $"End {name}?",
+            RowKind.Ending => $"Ending {name}",
+            _ => $"Couldn't end {name}",
+        };
+        return new RowContent(label, Kind: kind, AppId: id);
+    }
+
+    private static List<RowContent> HeatRows(Sample sample) =>
     [
-        ("GPU", Format.Degrees(sample.Heat.Gpu), (sample.Heat.Gpu ?? 0) / 100),
-        ("System", Format.Degrees(sample.Heat.System), (sample.Heat.System ?? 0) / 100),
-        ("Slows down at", Format.Degrees(sample.Heat.GpuLimit), 0),
-        ("Power use", sample.Battery switch
+        new("GPU", Format.Degrees(sample.Heat.Gpu), (sample.Heat.Gpu ?? 0) / 100),
+        new("System", Format.Degrees(sample.Heat.System), (sample.Heat.System ?? 0) / 100),
+        new("Slows down at", Format.Degrees(sample.Heat.GpuLimit)),
+        new("Power use", sample.Battery switch
         {
             null => Format.Missing,
             { PluggedIn: true } => "Plugged in",
             { Watts: var watts } => Format.Watts(watts),
-        }, 0),
+        }),
     ];
 
     private static string Calm(Sample sample) => sample.Battery switch

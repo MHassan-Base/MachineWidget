@@ -10,9 +10,15 @@ public sealed class WidgetApp : Application
     private static readonly TimeSpan Beat = TimeSpan.FromSeconds(1);
 
     private readonly CancellationTokenSource _closing = new();
-    private readonly WidgetViewModel _widget = new();
+    private readonly WidgetViewModel _widget;
+    private Sampler? _sampler;
     private WidgetWindow? _window;
     private TrayIcon? _tray;
+
+    public WidgetApp()
+    {
+        _widget = new WidgetViewModel(appId => AppEnder.EndAsync(_sampler!.ProcessesOf(appId)));
+    }
 
     /// <summary>Brings the widget back when it is started a second time.</summary>
     public void Reveal() => SetShown(true);
@@ -41,11 +47,11 @@ public sealed class WidgetApp : Application
     private async Task WatchAsync()
     {
         using var machine = await Task.Run(() => new MachineReader());
-        var sampler = new Sampler(machine.Read, AppCatalog.ForThisMachine(), Environment.ProcessorCount);
+        _sampler = new Sampler(machine.Read, AppCatalog.ForThisMachine(), Environment.ProcessorCount);
         using var timer = new PeriodicTimer(Beat);
         do
         {
-            _widget.Show(await Task.Run(sampler.Next), []);
+            _widget.Show(await Task.Run(_sampler.Next), []);
             if (_window!.IsLoaded is false) SetShown(true);
         }
         while (await timer.WaitForNextTickAsync(_closing.Token));

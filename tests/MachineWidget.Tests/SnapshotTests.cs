@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MachineWidget.App;
 using MachineWidget.Core;
+using MachineWidget.Platform;
 using static MachineWidget.Tests.Samples;
 
 namespace MachineWidget.Tests;
@@ -21,13 +22,14 @@ public class SnapshotTests
             Theme.Apply(Application.Current.Resources, dark);
             var suffix = dark ? "dark" : "light";
 
-            var widget = new WidgetViewModel();
+            var widget = new WidgetViewModel(_ => Task.FromResult(EndResult.Ended));
             widget.Show(Calm, []);
             var card = Draw(widget, $"card-{suffix}");
             Assert.Equal(360, card.ActualWidth);
             Assert.All(TextColours(card), colour => Assert.Equal(dark, Brightness(colour) > 0.5));
 
-            widget.Show(Calm with { MemoryGb = 14, Cpu = 45 }, []);
+            widget.Show(Calm with { MemoryGb = 14, Cpu = 45, Apps = [Chrome with { MemoryGb = 7.1 }, WindowsApp, Node] }, []);
+            widget.Act.Execute(null);
             Draw(widget, $"card-alert-{suffix}");
 
             widget.SetMode.Execute(WidgetMode.Pill);

@@ -1,12 +1,13 @@
 using MachineWidget.App;
 using MachineWidget.Core;
+using MachineWidget.Platform;
 using static MachineWidget.Tests.Samples;
 
 namespace MachineWidget.Tests;
 
 public class ViewModelTests
 {
-    private readonly WidgetViewModel _widget = new();
+    private readonly WidgetViewModel _widget = new(_ => Task.FromResult(EndResult.Ended));
 
     private string[] RowText() => [.. _widget.Rows.Where(r => r.IsShown).Select(r => $"{r.Label} {r.Value}")];
 
