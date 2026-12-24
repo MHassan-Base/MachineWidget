@@ -30,9 +30,9 @@ public sealed unsafe partial class PdhReader : IDisposable
         Each(_gpu, (name, value) =>
         {
             // pid_1234_luid_0x0_0x1_phys_0_eng_3_engtype_3D
-            var end = name.IndexOf('_', 4);
-            if (value <= 0 || end < 0 || !int.TryParse(name.AsSpan(4, end - 4), out var pid)) return;
-            var engine = name[end..];
+            if (value <= 0 || name.Length < 5 || name[4..].IndexOf('_') is not (> 0 and var digits)
+                || !int.TryParse(name.Slice(4, digits), out var pid)) return;
+            var engine = name[(4 + digits)..].ToString();
             engines[engine] = engines.GetValueOrDefault(engine) + value;
             processes[pid] = Math.Max(processes.GetValueOrDefault(pid), value);
         });
@@ -63,7 +63,8 @@ public sealed unsafe partial class PdhReader : IDisposable
 
     private nint Add(string path) => PdhAddEnglishCounter(_query, path, 0, out var counter) == 0 ? counter : 0;
 
-    private void Each(nint counter, Action<string, double> visit)
+    /// <summary>Hands out names without copying them: there are hundreds a second and nearly all are idle.</summary>
+    private void Each(nint counter, CounterVisitor visit)
     {
         if (counter == 0) return;
         while (true)
@@ -76,7 +77,7 @@ public sealed unsafe partial class PdhReader : IDisposable
                 {
                     var items = (CounterItem*)buffer;
                     for (var i = 0; i < count; i++)
-                        if (items[i].Status is 0 or 1) visit(new string(items[i].Name), items[i].Value);
+                        if (items[i].Status is 0 or 1) visit(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(items[i].Name), items[i].Value);
                     return;
                 }
 
@@ -91,6 +92,8 @@ public sealed unsafe partial class PdhReader : IDisposable
     {
         if (status != 0) throw new InvalidOperationException($"Performance counters failed: 0x{status:X8}");
     }
+
+    private delegate void CounterVisitor(ReadOnlySpan<char> name, double value);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct CounterItem
