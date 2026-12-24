@@ -1,0 +1,143 @@
+<UserControl x:Class="MachineWidget.App.WidgetView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:MachineWidget.App"
+             xmlns:core="clr-namespace:MachineWidget.Core;assembly=MachineWidget.Core"
+             FontFamily="{DynamicResource TextFont}" FontSize="15" Foreground="{DynamicResource Ink}"
+             TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True" AutomationProperties.Name="Machine widget">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ShowWhen"/>
+
+        <!-- Background and text colour for the current tone. -->
+        <Style x:Key="Toned" TargetType="Border">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tone}" Value="{x:Static core:Tone.Done}">
+                    <Setter Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnAccent}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="{x:Static core:Tone.Warn}">
+                    <Setter Property="Background" Value="{DynamicResource Amber}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnAmber}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="{x:Static core:Tone.Bad}">
+                    <Setter Property="Background" Value="{DynamicResource Red}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnRed}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="QuietWhenCalm" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tone}" Value="{x:Static core:Tone.Calm}">
+                    <Setter Property="Foreground" Value="{DynamicResource Soft}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="TileTemplate" DataType="{x:Type app:TileViewModel}">
+            <RadioButton Style="{StaticResource PlainButton}" Height="112" Margin="4,0" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                         Command="{Binding DataContext.SelectMetric, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                         CommandParameter="{Binding Metric}" AutomationProperties.Name="{Binding Name}"
+                         AutomationProperties.HelpText="{Binding Value}">
+                <Grid>
+                    <app:Gauge IsVertical="True" Radius="12" Fill="{Binding Fill}" TopShare="{Binding TopShare}"
+                               Track="{DynamicResource Tile}" Low="{DynamicResource Low}" High="{DynamicResource High}"/>
+                    <DockPanel Margin="11,9">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Value}" FontFamily="{DynamicResource DisplayFont}"
+                                   FontSize="23" FontWeight="SemiBold" LineHeight="25.3"/>
+                        <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Bottom"/>
+                    </DockPanel>
+                    <Border BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="12"
+                            Visibility="{Binding IsSelected, Converter={StaticResource ShowWhen}}"/>
+                </Grid>
+            </RadioButton>
+        </DataTemplate>
+
+        <DataTemplate x:Key="RowTemplate" DataType="{x:Type app:RowViewModel}">
+            <Grid Height="40" Margin="0,0,0,4" Visibility="{Binding IsShown, Converter={StaticResource ShowWhen}}">
+                <app:Gauge x:Name="Bar" Fill="{Binding Share}" Track="{DynamicResource Tile}" Low="{DynamicResource Low}"/>
+                <DockPanel Margin="11,0" VerticalAlignment="Center">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Margin="8,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                    <Setter TargetName="Bar" Property="Low" Value="{DynamicResource High}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ChipTemplate" DataType="{x:Type app:TileViewModel}">
+            <Button Style="{StaticResource PlainButton}" Width="84" Height="36" Margin="0,0,6,0"
+                    Command="{Binding DataContext.OpenMetric, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding Metric}" AutomationProperties.Name="{Binding Name}"
+                    AutomationProperties.HelpText="{Binding Value}">
+                <Grid TextElement.FontSize="14">
+                    <app:Gauge Fill="{Binding Fill}" Track="{DynamicResource Tile}" Low="{DynamicResource Low}"/>
+                    <DockPanel Margin="10,0" VerticalAlignment="Center">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding ShortName}"/>
+                    </DockPanel>
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border x:Name="Surface" Background="{DynamicResource Card}" CornerRadius="18">
+        <Grid>
+            <StackPanel x:Name="CardPanel" Width="360">
+                <Border Height="98" CornerRadius="18,18,0,0" Padding="20,12,12,10" Style="{StaticResource Toned}">
+                    <Grid Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="Drag">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="38"/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Headline}" FontFamily="{DynamicResource DisplayFont}" FontSize="27" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.HeadingLevel="Level1"/>
+                        <Button Grid.Column="1" Style="{StaticResource IconButton}" Command="{Binding SetMode}"
+                                CommandParameter="{x:Static app:WidgetMode.Pill}" ToolTip="Shrink" AutomationProperties.Name="Shrink to a pill">
+                            <Path Style="{StaticResource Icon}" Data="M4,10 H16"/>
+                        </Button>
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Subtitle}" Margin="0,0,8,0"
+                                   VerticalAlignment="Center" Style="{StaticResource QuietWhenCalm}"/>
+                    </Grid>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource TileTemplate}" Margin="12,12,12,0" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource RowTemplate}" Height="182"
+                              Margin="16,12,16,0" Focusable="False"/>
+            </StackPanel>
+
+            <StackPanel x:Name="PillPanel" Orientation="Horizontal" Margin="8,7" Background="Transparent" Cursor="SizeAll"
+                        MouseLeftButtonDown="Drag" Visibility="Collapsed">
+                <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource ChipTemplate}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <Button Style="{StaticResource PlainButton}" Height="36" Command="{Binding SetMode}"
+                        CommandParameter="{x:Static app:WidgetMode.Card}" AutomationProperties.Name="{Binding Headline}">
+                    <Border CornerRadius="9" Padding="14,0" Style="{StaticResource Toned}">
+                        <TextBlock Text="{Binding Headline}" VerticalAlignment="Center" Style="{StaticResource QuietWhenCalm}"/>
+                    </Border>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

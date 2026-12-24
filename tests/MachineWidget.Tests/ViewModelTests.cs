@@ -1,0 +1,87 @@
+using MachineWidget.App;
+using MachineWidget.Core;
+using static MachineWidget.Tests.Samples;
+
+namespace MachineWidget.Tests;
+
+public class ViewModelTests
+{
+    private readonly WidgetViewModel _widget = new();
+
+    private string[] RowText() => [.. _widget.Rows.Where(r => r.IsShown).Select(r => $"{r.Label} {r.Value}")];
+
+    [Fact]
+    public void Calm_machine_says_all_good()
+    {
+        _widget.Show(Calm, []);
+        Assert.Equal((Tone.Calm, "All good", "Battery 64%, 3 h 5 min left"), (_widget.Tone, _widget.Headline, _widget.Subtitle));
+    }
+
+    [Fact]
+    public void Plugged_in_battery_says_so()
+    {
+        _widget.Show(Calm with { Battery = new Battery(17.1, true, 0, null) }, []);
+        Assert.Equal("Battery 17%, plugged in", _widget.Subtitle);
+    }
+
+    [Fact]
+    public void Pc_without_a_battery_shows_use_instead()
+    {
+        _widget.Show(Calm with { Battery = null }, []);
+        Assert.Equal("CPU 11%, memory 60%", _widget.Subtitle);
+    }
+
+    [Fact]
+    public void Headline_is_the_most_urgent_alert()
+    {
+        _widget.Show(Calm with { Cpu = 90, MemoryGb = 14 }, []);
+        Assert.Equal((Tone.Bad, "Memory is full"), (_widget.Tone, _widget.Headline));
+    }
+
+    [Fact]
+    public void Tiles_show_all_four_readings()
+    {
+        _widget.Show(Calm, []);
+        Assert.Equal(["CPU 11%", "Memory 60%", "GPU 5%", "Heat 45°"], _widget.Tiles.Select(t => $"{t.Name} {t.Value}"));
+        Assert.Equal(0.6, _widget.Tiles[1].Fill, 3);
+        Assert.Equal(3.6 / 9, _widget.Tiles[1].TopShare, 3);
+    }
+
+    [Fact]
+    public void Unknown_heat_is_a_dash_not_a_number()
+    {
+        _widget.Show(Calm with { Heat = new Heat(null, null, null) }, []);
+        Assert.Equal(("–", 0), (_widget.Tiles[3].Value, _widget.Tiles[3].Fill));
+    }
+
+    [Fact]
+    public void Rows_rank_the_top_four_for_the_selected_reading()
+    {
+        var apps = Enumerable.Range(1, 6).Select(i => new AppUse($"a{i}", $"App {i}", true, i, 7 - i, 0, 0)).ToList();
+        _widget.Show(Calm with { Apps = apps }, []);
+        Assert.Equal(["App 1 6.0 GB", "App 2 5.0 GB", "App 3 4.0 GB", "App 4 3.0 GB"], RowText());
+
+        _widget.SelectMetric.Execute(Metric.Cpu);
+        Assert.Equal(["App 6 6.0%", "App 5 5.0%", "App 4 4.0%", "App 3 3.0%"], RowText());
+        Assert.True(_widget.Tiles[0].IsSelected);
+        Assert.False(_widget.Tiles[1].IsSelected);
+    }
+
+    [Fact]
+    public void Apps_using_nothing_are_left_out()
+    {
+        _widget.SelectMetric.Execute(Metric.Gpu);
+        _widget.Show(Calm, []);
+        Assert.Equal(["Windows 2.4%", "Chrome 2.0%"], RowText());
+    }
+
+    [Theory]
+    [InlineData(false, "Power use 9 W")]
+    [InlineData(true, "Power use Plugged in")]
+    public void Heat_rows_explain_the_temperature(bool pluggedIn, string power)
+    {
+        _widget.SelectMetric.Execute(Metric.Heat);
+        _widget.Show(Calm with { Battery = Calm.Battery! with { PluggedIn = pluggedIn } }, []);
+        Assert.Equal(["GPU 45°", "System 41°", "Slows down at 87°", power], RowText());
+    }
+}

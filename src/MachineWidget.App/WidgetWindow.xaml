@@ -1,0 +1,19 @@
+<Window x:Class="MachineWidget.App.WidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:MachineWidget.App"
+        Title="Machine widget" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" SizeToContent="WidthAndHeight" ShowInTaskbar="False" ShowActivated="False" Topmost="True">
+    <Grid>
+        <!-- The shadow is its own cached picture, so new numbers never redraw it. -->
+        <Border Margin="{x:Static app:WidgetWindow.ShadowRoom}" CornerRadius="18" Background="{DynamicResource Card}">
+            <Border.CacheMode>
+                <BitmapCache/>
+            </Border.CacheMode>
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="26" ShadowDepth="6" Direction="270" Opacity="0.28"/>
+            </Border.Effect>
+        </Border>
+        <app:WidgetView x:Name="View" Margin="{x:Static app:WidgetWindow.ShadowRoom}"/>
+    </Grid>
+</Window>

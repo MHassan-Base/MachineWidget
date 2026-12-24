@@ -58,7 +58,7 @@ public static class Alerts
         var title = battery.Left is { } left ? $"Plug in, {Format.Duration(left)} left" : "Plug in";
         var drain = sample.Apps.Where(a => a.CanEnd).MaxBy(a => a.Cpu * 0.3 + a.Gpu * 0.35);
         return new Alert("batt", Tone.Bad, title,
-            drain is null ? $"Battery {Format.Percent(battery.Charge)}" : $"{drain.Name} is likely draining it", null);
+            drain is null ? $"Battery {Format.WholePercent(battery.Charge)}" : $"{drain.Name} is likely draining it", null);
     }
 
     private static Alert? FullMemory(Sample sample, Limits limits)
@@ -66,7 +66,7 @@ public static class Alerts
         if (sample.MemoryPercent < limits.Memory) return null;
         var app = Top(sample, a => a.MemoryGb);
         return new Alert("mem", Tone.Bad, "Memory is full",
-            app is null ? $"{Format.Percent(sample.MemoryPercent)} used" : $"{app.Name} has {Format.Gigabytes(app.MemoryGb)}", End(app));
+            app is null ? $"{Format.WholePercent(sample.MemoryPercent)} used" : $"{app.Name} has {Format.Gigabytes(app.MemoryGb)}", End(app));
     }
 
     private static Alert? BusyCpu(Sample sample, Limits limits)

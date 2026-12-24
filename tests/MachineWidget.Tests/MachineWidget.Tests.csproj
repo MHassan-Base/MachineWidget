@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
@@ -9,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\MachineWidget.Platform\MachineWidget.Platform.csproj" />
+    <ProjectReference Include="..\..\src\MachineWidget.App\MachineWidget.App.csproj" />
   </ItemGroup>
 </Project>

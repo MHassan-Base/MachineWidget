@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MachineWidget</AssemblyName>
+    <RootNamespace>MachineWidget.App</RootNamespace>
+    <Product>Machine widget</Product>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <StartupObject>MachineWidget.App.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF takes per-monitor scaling from the manifest; the warning is advice for WinForms apps. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <ProjectReference Include="..\MachineWidget.Platform\MachineWidget.Platform.csproj" />
+  </ItemGroup>
+</Project>

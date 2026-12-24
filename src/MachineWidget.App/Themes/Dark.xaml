@@ -1,0 +1,13 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Ink" Color="#F1F3F7"/>
+    <SolidColorBrush x:Key="Soft" Color="#A9B0BD"/>
+    <SolidColorBrush x:Key="Card" Color="#1C1F26"/>
+    <SolidColorBrush x:Key="Tile" Color="#2A2E37"/>
+    <SolidColorBrush x:Key="Rule" Color="#333843"/>
+    <SolidColorBrush x:Key="Accent" Color="#8EA8FF"/>
+    <SolidColorBrush x:Key="OnAccent" Color="#0F1630"/>
+    <!-- The accent mixed 17% and 42% into the tile colour. -->
+    <SolidColorBrush x:Key="Low" Color="#3B4359"/>
+    <SolidColorBrush x:Key="High" Color="#54618B"/>
+</ResourceDictionary>
