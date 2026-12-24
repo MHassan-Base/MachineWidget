@@ -1,0 +1,43 @@
+<Window x:Class="MachineWidget.App.ToastWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:MachineWidget.Core;assembly=MachineWidget.Core"
+        Title="Machine widget alerts" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        SizeToContent="Height" Width="380" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        FontFamily="{DynamicResource TextFont}" FontSize="15">
+    <ItemsControl ItemsSource="{Binding Open}" Focusable="False" AutomationProperties.LiveSetting="Assertive">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type core:Alert}">
+                <Border x:Name="Toast" Margin="16,10,16,0" CornerRadius="13" Padding="18,14,14,14"
+                        Background="{DynamicResource Red}" TextElement.Foreground="{DynamicResource OnRed}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Dismiss" AutomationProperties.Name="Dismiss"
+                                Command="{Binding DataContext.Dismiss, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                            <Path Style="{StaticResource Icon}" Data="M5,5 L15,15 M15,5 L5,15"/>
+                        </Button>
+                        <Button x:Name="Action" DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Margin="6,0" VerticalAlignment="Center"
+                                Content="{Binding Action.Label}" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.Act, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Tone}" Value="{x:Static core:Tone.Done}">
+                        <Setter TargetName="Toast" Property="Background" Value="{DynamicResource Accent}"/>
+                        <Setter TargetName="Toast" Property="TextElement.Foreground" Value="{DynamicResource OnAccent}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="{x:Static core:Tone.Warn}">
+                        <Setter TargetName="Toast" Property="Background" Value="{DynamicResource Amber}"/>
+                        <Setter TargetName="Toast" Property="TextElement.Foreground" Value="{DynamicResource OnAmber}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Action}" Value="{x:Null}">
+                        <Setter TargetName="Action" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</Window>

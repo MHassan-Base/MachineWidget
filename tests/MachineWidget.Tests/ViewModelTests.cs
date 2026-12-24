@@ -1,13 +1,12 @@
 using MachineWidget.App;
 using MachineWidget.Core;
-using MachineWidget.Platform;
 using static MachineWidget.Tests.Samples;
 
 namespace MachineWidget.Tests;
 
 public class ViewModelTests
 {
-    private readonly WidgetViewModel _widget = new(_ => Task.FromResult(EndResult.Ended));
+    private readonly WidgetViewModel _widget = NewWidget();
 
     private string[] RowText() => [.. _widget.Rows.Where(r => r.IsShown).Select(r => $"{r.Label} {r.Value}")];
 
@@ -84,5 +83,30 @@ public class ViewModelTests
         _widget.SelectMetric.Execute(Metric.Heat);
         _widget.Show(Calm with { Battery = Calm.Battery! with { PluggedIn = pluggedIn } }, []);
         Assert.Equal(["GPU 45°", "System 41°", "Slows down at 87°", power], RowText());
+    }
+
+    [Fact]
+    public void The_chosen_level_decides_when_to_alert()
+    {
+        _widget.Settings.Level = AlertLevel.Early;
+        _widget.Show(Calm with { Cpu = 65 }, []);
+        Assert.Equal(Tone.Warn, _widget.Tone);
+    }
+
+    [Fact]
+    public void Details_open_and_close()
+    {
+        _widget.ToggleDetails.Execute(null);
+        Assert.Equal(WidgetMode.More, _widget.Mode);
+        _widget.ToggleDetails.Execute(null);
+        Assert.Equal(WidgetMode.Card, _widget.Mode);
+    }
+
+    [Fact]
+    public void Starts_the_way_it_was_left()
+    {
+        var widget = NewWidget(new Settings { Mode = WidgetMode.Pill, Metric = Metric.Gpu });
+        Assert.Equal((WidgetMode.Pill, Metric.Gpu), (widget.Mode, widget.Metric));
+        Assert.True(widget.Tiles[2].IsSelected);
     }
 }

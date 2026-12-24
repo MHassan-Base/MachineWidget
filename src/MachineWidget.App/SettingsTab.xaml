@@ -1,0 +1,29 @@
+<UserControl x:Class="MachineWidget.App.SettingsTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <Border Style="{DynamicResource ListRow}">
+            <CheckBox Style="{DynamicResource Switch}" Content="Start with Windows" IsChecked="{Binding StartsWithWindows}"/>
+        </Border>
+        <Border Style="{DynamicResource ListRow}">
+            <CheckBox Style="{DynamicResource Switch}" Content="Sound with alerts" IsChecked="{Binding Sound}"/>
+        </Border>
+        <Border Style="{DynamicResource ListRow}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{DynamicResource SmallButton}" Background="{DynamicResource Tile}" VerticalAlignment="Center"
+                        Content="{Binding KeyText}" Command="{Binding Record}" AutomationProperties.Name="Change the show or hide keys"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Show or hide" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding KeyNote}" Style="{DynamicResource Detail}" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border Style="{DynamicResource ListRow}" BorderThickness="0">
+            <DockPanel>
+                <ListBox DockPanel.Dock="Right" Style="{DynamicResource Segments}" VerticalAlignment="Center" AutomationProperties.Name="Alert me"
+                         ItemsSource="{Binding Levels}" SelectedValuePath="Level" SelectedValue="{Binding Level}"/>
+                <TextBlock Text="Alert me" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

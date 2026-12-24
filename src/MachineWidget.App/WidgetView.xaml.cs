@@ -31,8 +31,22 @@ public partial class WidgetView : UserControl
     {
         var isPill = mode == WidgetMode.Pill;
         CardPanel.Visibility = isPill ? Visibility.Collapsed : Visibility.Visible;
+        SidePanel.Visibility = mode == WidgetMode.More ? Visibility.Visible : Visibility.Collapsed;
         PillPanel.Visibility = isPill ? Visibility.Visible : Visibility.Collapsed;
         Surface.CornerRadius = new CornerRadius(isPill ? 15 : 18);
+        Header.CornerRadius = new CornerRadius(18, mode == WidgetMode.More ? 0 : 18, 0, 0);
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (DataContext is WidgetViewModel { Settings: { IsRecording: true } settings })
+        {
+            // Alt combinations arrive as a system key.
+            settings.Press(Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key);
+            e.Handled = true;
+        }
+
+        base.OnPreviewKeyDown(e);
     }
 
     private void Drag(object sender, MouseButtonEventArgs e)

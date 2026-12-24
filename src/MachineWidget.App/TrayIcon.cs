@@ -9,13 +9,14 @@ namespace MachineWidget.App;
 public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
-    private readonly ToolStripMenuItem _toggle = new();
+    private readonly ToolStripMenuItem _toggle = new(), _pause = new("Pause alerts for an hour");
 
-    public TrayIcon(Action toggle, Action quit)
+    public TrayIcon(Action toggle, Action togglePause, Action quit)
     {
         var menu = new ContextMenuStrip();
         _toggle.Click += (_, _) => toggle();
-        menu.Items.Add(_toggle);
+        _pause.Click += (_, _) => togglePause();
+        menu.Items.AddRange([_toggle, _pause]);
         menu.Items.Add("Turn off", null, (_, _) => quit());
 
         _icon = new NotifyIcon { Text = "Machine widget", ContextMenuStrip = menu };
@@ -30,6 +31,16 @@ public sealed class TrayIcon : IDisposable
     public bool WidgetIsShown
     {
         set => _toggle.Text = value ? "Hide" : "Show";
+    }
+
+    public string Shortcut
+    {
+        set => _toggle.ShortcutKeyDisplayString = value;
+    }
+
+    public bool AlertsArePaused
+    {
+        set => _pause.Checked = value;
     }
 
     /// <summary>Redraws in black or white to suit the taskbar.</summary>

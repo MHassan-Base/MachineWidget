@@ -1,4 +1,6 @@
+using MachineWidget.App;
 using MachineWidget.Core;
+using MachineWidget.Platform;
 
 namespace MachineWidget.Tests;
 
@@ -18,4 +20,27 @@ internal static class Samples
         [Chrome, WindowsApp, Node]);
 
     public static ClaudeSession Session(SessionState state) => new("s1", 42, "machinewidget", state, Noon);
+
+    public static WidgetViewModel NewWidget(
+        Settings? settings = null, Func<string, Task<EndResult>>? endApp = null, FakeSystem? system = null) => new(
+        settings ?? new Settings(),
+        new SettingsViewModel(settings ?? new Settings(), system ?? new FakeSystem()),
+        endApp ?? (_ => Task.FromResult(EndResult.Ended)));
+}
+
+/// <summary>Stands in for the registry and the global hotkey table.</summary>
+internal sealed class FakeSystem : ISystemHooks
+{
+    public HashSet<string> TakenByOthers { get; } = [];
+    public Shortcut? Claimed { get; private set; }
+    public bool StartsWithWindows { get; set; }
+
+    public bool Claim(Shortcut shortcut)
+    {
+        if (TakenByOthers.Contains(shortcut.ToString())) return false;
+        Claimed = shortcut;
+        return true;
+    }
+
+    public void Release() => Claimed = null;
 }

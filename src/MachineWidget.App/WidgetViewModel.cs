@@ -3,8 +3,6 @@ using MachineWidget.Platform;
 
 namespace MachineWidget.App;
 
-public enum WidgetMode { Card, Pill }
-
 public sealed class TileViewModel(Metric metric, string name, string shortName) : Observable
 {
     private string _value = Format.Missing;
@@ -76,15 +74,16 @@ public sealed class WidgetViewModel : Observable
     private Sample? _sample;
     private Alert? _alert;
     private (string Id, string Name, RowKind Kind)? _ending;
-    private Metric _metric = Metric.Memory;
+    private Metric _metric;
     private WidgetMode _mode;
+    private WidgetTab _tab;
     private Tone _tone;
     private string _headline = "", _subtitle = "";
     private string? _actionLabel;
 
-    public WidgetViewModel(Func<string, Task<EndResult>> endApp)
+    public WidgetViewModel(Settings saved, SettingsViewModel settings, Func<string, Task<EndResult>> endApp)
     {
-        _endApp = endApp;
+        (_metric, _mode, _tab, Settings, _endApp) = (saved.Metric, saved.Mode, saved.Tab, settings, endApp);
         Tiles =
         [
             new(Metric.Cpu, "CPU", "CPU"), new(Metric.Memory, "Memory", "Mem"),
@@ -93,20 +92,21 @@ public sealed class WidgetViewModel : Observable
         Rows = [.. Enumerable.Range(0, RowCount).Select(_ => new RowViewModel())];
         SelectMetric = new(metric =>
         {
-            _metric = metric;
+            Metric = metric;
             _ending = null;
             Refresh();
         });
         OpenMetric = new(metric =>
         {
             SelectMetric.Execute(metric);
-            Mode = WidgetMode.Card;
+            SetMode!.Execute(WidgetMode.Card);
         });
         SetMode = new(mode =>
         {
             Mode = mode;
             KeepApp!.Execute(null);
         });
+        ToggleDetails = new(() => SetMode.Execute(Mode == WidgetMode.More ? WidgetMode.Card : WidgetMode.More));
         AskToEnd = new(AskAbout);
         ConfirmEnd = new(() => _ = EndAsync());
         KeepApp = new(() =>
@@ -116,15 +116,18 @@ public sealed class WidgetViewModel : Observable
         });
         Act = new(() =>
         {
-            if (_alert?.Action is { Kind: ActionKind.EndApp, Target: var app }) AskAbout(app);
+            if (_alert?.Action is { } action) Do(action);
         });
+        Refresh();
     }
 
+    public SettingsViewModel Settings { get; }
     public IReadOnlyList<TileViewModel> Tiles { get; }
     public IReadOnlyList<RowViewModel> Rows { get; }
     public Command<Metric> SelectMetric { get; }
     public Command<Metric> OpenMetric { get; }
     public Command<WidgetMode> SetMode { get; }
+    public Command ToggleDetails { get; }
     public Command<string> AskToEnd { get; }
     public Command ConfirmEnd { get; }
     public Command KeepApp { get; }
@@ -132,6 +135,8 @@ public sealed class WidgetViewModel : Observable
     /// <summary>Does what the header's button says.</summary>
     public Command Act { get; }
 
+    public Metric Metric { get => _metric; private set => Set(ref _metric, value); }
+    public WidgetTab Tab { get => _tab; set => Set(ref _tab, value); }
     public WidgetMode Mode { get => _mode; private set => Set(ref _mode, value); }
     public Tone Tone { get => _tone; private set => Set(ref _tone, value); }
     public string Headline { get => _headline; private set => Set(ref _headline, value); }
@@ -140,22 +145,30 @@ public sealed class WidgetViewModel : Observable
     /// <summary>The header button's text, or null when there is nothing to do.</summary>
     public string? ActionLabel { get => _actionLabel; private set => Set(ref _actionLabel, value); }
 
-    public void Show(Sample sample, IReadOnlyList<ClaudeSession> sessions)
+    /// <summary>Shows the latest readings and returns everything that wants attention.</summary>
+    public IReadOnlyList<Alert> Show(Sample sample, IReadOnlyList<ClaudeSession> sessions)
     {
         _sample = sample;
-        _alert = Alerts.Evaluate(sample, sessions, AlertLevel.Normal).FirstOrDefault();
+        var alerts = Alerts.Evaluate(sample, sessions, Settings.Level);
+        _alert = alerts.FirstOrDefault();
         (Tone, Headline, Subtitle) = _alert is null
             ? (Tone.Calm, "All good", Calm(sample))
             : (_alert.Tone, _alert.Title, _alert.Text);
         ActionLabel = _alert?.Action?.Label;
         Refresh();
+        return alerts;
+    }
+
+    public void Do(AlertAction action)
+    {
+        if (action.Kind == ActionKind.EndApp) AskAbout(action.Target);
     }
 
     private void AskAbout(string appId)
     {
         if (_sample?.Apps.FirstOrDefault(a => a.Id == appId) is not { CanEnd: true } app) return;
-        if (_metric == Metric.Heat) _metric = Metric.Cpu;
-        Mode = WidgetMode.Card;
+        if (_metric == Metric.Heat) Metric = Metric.Cpu;
+        if (Mode == WidgetMode.Pill) Mode = WidgetMode.Card;
         _ending = (app.Id, app.Name, RowKind.Question);
         Refresh();
     }

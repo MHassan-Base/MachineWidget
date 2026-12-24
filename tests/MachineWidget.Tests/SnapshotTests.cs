@@ -1,12 +1,12 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MachineWidget.App;
 using MachineWidget.Core;
-using MachineWidget.Platform;
 using static MachineWidget.Tests.Samples;
 
 namespace MachineWidget.Tests;
@@ -22,7 +22,7 @@ public class SnapshotTests
             Theme.Apply(Application.Current.Resources, dark);
             var suffix = dark ? "dark" : "light";
 
-            var widget = new WidgetViewModel(_ => Task.FromResult(EndResult.Ended));
+            var widget = NewWidget();
             widget.Show(Calm, []);
             var card = Draw(widget, $"card-{suffix}");
             Assert.Equal(360, card.ActualWidth);
@@ -31,6 +31,11 @@ public class SnapshotTests
             widget.Show(Calm with { MemoryGb = 14, Cpu = 45, Apps = [Chrome with { MemoryGb = 7.1 }, WindowsApp, Node] }, []);
             widget.Act.Execute(null);
             Draw(widget, $"card-alert-{suffix}");
+
+            widget.ToggleDetails.Execute(null);
+            var details = Draw(widget, $"more-settings-{suffix}");
+            Assert.Equal(800, details.ActualWidth);
+            Assert.Contains("Start with Windows", SpokenNames(UIElementAutomationPeer.CreatePeerForElement(details)));
 
             widget.SetMode.Execute(WidgetMode.Pill);
             Assert.InRange(Draw(widget, $"pill-{suffix}").ActualHeight, 45, 55);
@@ -57,6 +62,10 @@ public class SnapshotTests
         encoder.Save(file);
         return view;
     }
+
+    /// <summary>Everything a screen reader can reach.</summary>
+    private static IEnumerable<string> SpokenNames(AutomationPeer peer) =>
+        (peer.GetChildren() ?? []).SelectMany(child => SpokenNames(child).Prepend(child.GetName()));
 
     private static IEnumerable<Color> TextColours(DependencyObject parent)
     {

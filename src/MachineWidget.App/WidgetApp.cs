@@ -1,4 +1,6 @@
+using System.IO;
 using System.Windows;
+using MachineWidget.Core;
 using MachineWidget.Platform;
 using Microsoft.Win32;
 
@@ -10,14 +12,41 @@ public sealed class WidgetApp : Application
     private static readonly TimeSpan Beat = TimeSpan.FromSeconds(1);
 
     private readonly CancellationTokenSource _closing = new();
+    private readonly SettingsStore _store = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MachineWidget"));
+    private readonly SystemHooks _system;
     private readonly WidgetViewModel _widget;
+    private readonly AlertPresenter _presenter;
+    private readonly WidgetWindow _window;
+    private readonly ToastWindow _toasts;
+    private readonly TrayIcon _tray;
     private Sampler? _sampler;
-    private WidgetWindow? _window;
-    private TrayIcon? _tray;
+    private bool _hasAppeared;
 
     public WidgetApp()
     {
-        _widget = new WidgetViewModel(appId => AppEnder.EndAsync(_sampler!.ProcessesOf(appId)));
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Theme.Apply(Resources, Theme.AppsAreDark);
+
+        var saved = _store.Load();
+        _system = new SystemHooks(ToggleShown);
+        _widget = new WidgetViewModel(saved, new SettingsViewModel(saved, _system), appId => AppEnder.EndAsync(_sampler!.ProcessesOf(appId)));
+        _presenter = new AlertPresenter(Act);
+        _window = new WidgetWindow(_widget, saved.Position);
+        _toasts = new ToastWindow(_presenter);
+        _tray = new TrayIcon(ToggleShown, TogglePause, Shutdown) { Shortcut = _widget.Settings.KeyText };
+
+        _window.Moved += (_, _) => Save();
+        _widget.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(WidgetViewModel.Mode) or nameof(WidgetViewModel.Tab) or nameof(WidgetViewModel.Metric)) Save();
+        };
+        _widget.Settings.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(SettingsViewModel.Key)) _tray.Shortcut = _widget.Settings.Key.ToString();
+            if (change.PropertyName is nameof(SettingsViewModel.Key) or nameof(SettingsViewModel.Sound) or nameof(SettingsViewModel.Level)) Save();
+        };
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
     }
 
     /// <summary>Brings the widget back when it is started a second time.</summary>
@@ -26,12 +55,6 @@ public sealed class WidgetApp : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        Theme.Apply(Resources, Theme.AppsAreDark);
-        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
-
-        _tray = new TrayIcon(() => SetShown(!_window!.IsVisible), Shutdown);
-        _window = new WidgetWindow(_widget);
         _ = WatchAsync();
     }
 
@@ -39,7 +62,8 @@ public sealed class WidgetApp : Application
     {
         _closing.Cancel();
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
-        _tray?.Dispose();
+        _tray.Dispose();
+        _system.Dispose();
         base.OnExit(e);
     }
 
@@ -51,18 +75,48 @@ public sealed class WidgetApp : Application
         using var timer = new PeriodicTimer(Beat);
         do
         {
-            _widget.Show(await Task.Run(_sampler.Next), []);
-            if (_window!.IsLoaded is false) SetShown(true);
+            var sample = await Task.Run(_sampler.Next);
+            var fresh = _presenter.Update(_widget.Show(sample, []), sample.At);
+            if (fresh.Count > 0 && _widget.Settings.Sound) Chime.Play();
+            _tray.AlertsArePaused = _presenter.IsPaused;
+            if (!_hasAppeared) SetShown(true);
         }
         while (await timer.WaitForNextTickAsync(_closing.Token));
     }
 
+    private void ToggleShown() => SetShown(!_window.IsVisible);
+
     private void SetShown(bool shown)
     {
-        if (shown) _window!.Show();
-        else _window!.Hide();
-        _tray!.WidgetIsShown = shown;
+        _hasAppeared = true;
+        if (shown) _window.Show();
+        else _window.Hide();
+        _tray.WidgetIsShown = shown;
     }
+
+    private void TogglePause()
+    {
+        if (_presenter.IsPaused) _presenter.Resume();
+        else _presenter.Pause(DateTimeOffset.Now);
+        _tray.AlertsArePaused = _presenter.IsPaused;
+    }
+
+    private void Act(AlertAction action)
+    {
+        if (action.Kind == ActionKind.EndApp) SetShown(true);
+        _widget.Do(action);
+    }
+
+    private void Save() => _store.Save(new Settings
+    {
+        Mode = _widget.Mode,
+        Tab = _widget.Tab,
+        Metric = _widget.Metric,
+        Sound = _widget.Settings.Sound,
+        Level = _widget.Settings.Level,
+        Key = _widget.Settings.Key,
+        Position = _window.Position,
+    });
 
     private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
@@ -70,7 +124,7 @@ public sealed class WidgetApp : Application
         Dispatcher.BeginInvoke(() =>
         {
             Theme.Apply(Resources, Theme.AppsAreDark);
-            _tray?.Repaint();
+            _tray.Repaint();
         });
     }
 }

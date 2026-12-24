@@ -13,7 +13,7 @@ public class EndAppFlowTests
 
     public EndAppFlowTests()
     {
-        _widget = new WidgetViewModel(id =>
+        _widget = NewWidget(endApp: id =>
         {
             _ended.Add(id);
             return _result.Task;
