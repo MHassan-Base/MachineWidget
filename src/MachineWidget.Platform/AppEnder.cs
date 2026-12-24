@@ -26,21 +26,19 @@ public static partial class AppEnder
                 var handle = OpenProcess(Terminate | QueryLimited | Synchronize, false, process.Pid);
                 if (handle.IsInvalid)
                 {
-                    refused |= !HasGone(process);
+                    refused |= Marshal.GetLastPInvokeError() != AlreadyGone;
                     handle.Dispose();
                 }
                 else if (StartedAt(handle) == process.Started) open.Add((process.Pid, handle));
                 else handle.Dispose();
             }
 
-            if (AskWindowsToClose([.. open.Select(p => p.Pid)]))
-            {
-                var patience = Stopwatch.StartNew();
-                while (patience.Elapsed < Courtesy && open.Exists(p => IsRunning(p.Handle))) await Task.Delay(Poll);
-            }
+            var handles = open.ConvertAll(p => p.Handle);
+            if (AskWindowsToClose([.. open.Select(p => p.Pid)])) await AllGoneAsync(handles, Courtesy);
 
-            foreach (var (_, handle) in open)
-                refused |= IsRunning(handle) && !TerminateProcess(handle, 1) && IsRunning(handle);
+            // A process that is already on its way out refuses to be stopped, so judge by what is left.
+            foreach (var handle in handles.Where(IsRunning)) TerminateProcess(handle, 1);
+            refused |= !await AllGoneAsync(handles, Courtesy);
             return refused ? EndResult.Refused : EndResult.Ended;
         }
         finally
@@ -49,13 +47,16 @@ public static partial class AppEnder
         }
     });
 
-    /// <summary>Windows also denies access to a process that has ended but is still referenced, so look closer.</summary>
-    private static bool HasGone(ProcessUse process)
+    private static async Task<bool> AllGoneAsync(IEnumerable<SafeProcessHandle> processes, TimeSpan patience)
     {
-        using var handle = OpenProcess(QueryLimited | Synchronize, false, process.Pid);
-        return handle.IsInvalid
-            ? Marshal.GetLastPInvokeError() == AlreadyGone
-            : StartedAt(handle) != process.Started || !IsRunning(handle);
+        var waited = Stopwatch.StartNew();
+        while (processes.Any(IsRunning))
+        {
+            if (waited.Elapsed >= patience) return false;
+            await Task.Delay(Poll);
+        }
+
+        return true;
     }
 
     private static bool AskWindowsToClose(HashSet<int> pids)
