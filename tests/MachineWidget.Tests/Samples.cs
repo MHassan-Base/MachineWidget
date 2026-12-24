@@ -51,7 +51,7 @@ internal sealed class FakeHost : IWidgetHost
     public List<string> Asked { get; } = [];
     public TaskCompletionSource<EndResult> Result { get; } = new();
 
-    public Task<EndResult> EndAppAsync(string appId) => Ask(appId);
+    public Task<EndResult> EndAppAsync(string appId, bool force) => Ask(force ? appId + " by force" : appId);
 
     public Task<EndResult> StopServerAsync(DevServer server) => Ask(server.Name);
 

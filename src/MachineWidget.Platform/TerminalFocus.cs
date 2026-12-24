@@ -18,41 +18,50 @@ public static partial class TerminalFocus
         }
     }
 
-    public static bool IsInFront(int pid, Func<int, ProcessUse?> find)
-    {
-        GetWindowThreadProcessId(GetForegroundWindow(), out var owner);
-        return Ancestry(pid, find).Any(process => process.Pid == owner);
-    }
+    /// <summary>
+    /// The nearest process in the ancestry that has a window: the terminal. Never the desktop, which starts most programs
+    /// and is in front whenever nothing else is.
+    /// </summary>
+    public static int? WindowOwner(int pid, Func<int, ProcessUse?> find, Func<int, bool> hasWindow, int desktop) =>
+        Ancestry(pid, find).Select(process => (int?)process.Pid)
+            .TakeWhile(ancestor => ancestor != desktop).FirstOrDefault(ancestor => hasWindow(ancestor!.Value));
 
-    /// <summary>Brings the program's window forward, on the tab whose title contains <paramref name="title"/>.</summary>
+    public static bool IsInFront(int pid, Func<int, ProcessUse?> find) => TerminalOf(pid, find) == OwnerOf(GetForegroundWindow());
+
+    /// <summary>Brings the program's window forward, on the tab whose title contains <paramref name="title"/>. False when that failed.</summary>
     public static bool Open(int pid, string title, Func<int, ProcessUse?> find)
     {
-        var windows = Ancestry(pid, find).Select(process => WindowsOf(process.Pid)).FirstOrDefault(found => found.Count > 0);
-        if (windows is null) return false;
-
-        var (window, tab) = windows.Select(handle => (Window: handle, Tab: TabOf(handle, title)))
-            .OrderByDescending(found => found.Tab is not null).First();
+        if (TerminalOf(pid, find) is not { } terminal || WindowsOf(terminal) is not { Count: > 0 } windows) return false;
+        var window = windows.Find(candidate => SelectTab(candidate, title)) is var match and not 0 ? match : windows[0];
         if (IsIconic(window)) ShowWindow(window, Restore);
-        tab?.Select();
         return SetForegroundWindow(window);
     }
 
-    private static SelectionItemPattern? TabOf(nint window, string title)
+    private static int? TerminalOf(int pid, Func<int, ProcessUse?> find) =>
+        WindowOwner(pid, find, candidate => WindowsOf(candidate).Count > 0, OwnerOf(GetShellWindow()));
+
+    private static int OwnerOf(nint window)
     {
-        if (title.Length == 0) return null;
+        GetWindowThreadProcessId(window, out var owner);
+        return owner;
+    }
+
+    private static bool SelectTab(nint window, string title)
+    {
+        if (title.Length == 0) return false;
         try
         {
-            var tabs = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
-            return tabs.Cast<AutomationElement>()
-                .Where(tab => tab.Current.Name.Contains(title, StringComparison.Ordinal))
-                .Select(tab => tab.GetCurrentPattern(SelectionItemPattern.Pattern))
-                .OfType<SelectionItemPattern>().FirstOrDefault();
+            var tab = AutomationElement.FromHandle(window)
+                .FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem))
+                .Cast<AutomationElement>().FirstOrDefault(tab => tab.Current.Name.Contains(title, StringComparison.Ordinal));
+            if (tab?.GetCurrentPattern(SelectionItemPattern.Pattern) is not SelectionItemPattern item) return false;
+            item.Select();
+            return true;
         }
         catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or COMException)
         {
-            // The window is still the right one to open.
-            return null;
+            // Without its tab, the window is still the right one to open.
+            return false;
         }
     }
 
@@ -61,8 +70,7 @@ public static partial class TerminalFocus
         var windows = new List<nint>();
         EnumWindows((window, _) =>
         {
-            GetWindowThreadProcessId(window, out var owner);
-            if (owner == pid && IsWindowVisible(window) && GetWindowTextLength(window) > 0) windows.Add(window);
+            if (OwnerOf(window) == pid && IsWindowVisible(window) && GetWindowTextLength(window) > 0) windows.Add(window);
             return true;
         }, 0);
         return windows;
@@ -86,6 +94,9 @@ public static partial class TerminalFocus
 
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetShellWindow();
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -87,4 +87,13 @@ public sealed class ClaudeUsageTests : IDisposable
     [Fact]
     public void Nothing_recorded_yet_is_unknown() =>
         Assert.Equal((null, null), (new ClaudeUsage(_folder.File("missing")).Read(Now).CostToday, _usage.Read(Now).FiveHour));
+
+    [Fact]
+    public void Still_prints_the_line_when_the_file_is_busy()
+    {
+        _usage.Record(StatusLine(First));
+        using (File.Open(_folder.File(First + ".json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal("Context 70%, $2.00", _usage.Record(StatusLine(First, "2", "70")));
+        Assert.Single(Directory.GetFiles(_folder.Path));
+    }
 }

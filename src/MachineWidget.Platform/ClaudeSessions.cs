@@ -12,8 +12,10 @@ namespace MachineWidget.Platform;
 /// <param name="isRunning">Whether a process with this id and start time still exists.</param>
 public sealed class ClaudeSessions(string folder, Func<int, long, bool> isRunning)
 {
+    private const long LatestTime = 253_402_300_799_999; // The end of the year 9999, where DateTimeOffset stops.
+
     private readonly Lock _lock = new();
-    private Dictionary<string, ClaudeSession> _known = [];
+    private Dictionary<string, Known> _known = [];
 
     public static string DefaultFolder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "sessions");
@@ -22,11 +24,11 @@ public sealed class ClaudeSessions(string folder, Func<int, long, bool> isRunnin
     {
         lock (_lock)
         {
-            var current = new Dictionary<string, ClaudeSession>();
+            var current = new Dictionary<string, Known>();
             foreach (var file in Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.json") : [])
                 if (ReadSession(file) is { } session) current[file] = session;
             _known = current;
-            return [.. current.Values];
+            return [.. current.Values.Select(known => known.Session)];
         }
     }
 
@@ -34,24 +36,26 @@ public sealed class ClaudeSessions(string folder, Func<int, long, bool> isRunnin
     public void MarkSeen(string sessionId)
     {
         lock (_lock)
-            foreach (var (file, session) in _known.Where(k => k.Value.Id == sessionId && k.Value.State == SessionState.Finished).ToList())
-                _known[file] = session with { State = SessionState.Idle };
+            foreach (var (file, known) in _known.Where(k => k.Value.Session is { State: SessionState.Finished } s && s.Id == sessionId).ToList())
+                _known[file] = known with { Session = known.Session with { State = SessionState.Idle } };
     }
 
-    private ClaudeSession? ReadSession(string path)
+    private Known? ReadSession(string path)
     {
-        var before = _known.GetValueOrDefault(path);
+        // Caught in the middle of a write, what was true a second ago still is, unless the session has closed since.
+        var before = _known.GetValueOrDefault(path) is { } known && isRunning(known.Session.Pid, known.Started) ? known : null;
         SessionFile? file;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = SafeFile.OpenRead(path);
             file = JsonSerializer.Deserialize(stream, ClaudeSessionJson.Default.SessionFile);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is JsonException || SafeFile.IsUnavailable(e))
         {
-            // Caught in the middle of a write: what was true a second ago still is.
             return before;
         }
+
+        if (file?.StatusUpdatedAt is < 0 or > LatestTime) return before;
 
         if (file is not { Kind: "interactive", SessionId: { } id, Cwd: { } cwd }
             || !long.TryParse(file.ProcStart, CultureInfo.InvariantCulture, out var started) || !isRunning(file.Pid, started)) return null;
@@ -60,12 +64,14 @@ public sealed class ClaudeSessions(string folder, Func<int, long, bool> isRunnin
         {
             "busy" => SessionState.Working,
             "waiting" => SessionState.Asking,
-            _ when before is { State: not SessionState.Idle } && before.Id == id => SessionState.Finished,
+            "idle" when before is { Session.State: not SessionState.Idle } && before.Session.Id == id => SessionState.Finished,
             _ => SessionState.Idle,
         };
-        return new ClaudeSession(id, file.Pid, Path.GetFileName(cwd.TrimEnd('\\', '/')), state,
-            DateTimeOffset.FromUnixTimeMilliseconds(file.StatusUpdatedAt), file.Name ?? "");
+        return new Known(started, new ClaudeSession(id, file.Pid, Path.GetFileName(cwd.TrimEnd('\\', '/')), state,
+            DateTimeOffset.FromUnixTimeMilliseconds(file.StatusUpdatedAt), file.Name ?? ""));
     }
+
+    private sealed record Known(long Started, ClaudeSession Session);
 }
 
 internal sealed record SessionFile(

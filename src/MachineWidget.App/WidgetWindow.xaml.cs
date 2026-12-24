@@ -18,18 +18,15 @@ public partial class WidgetWindow : Window
     private const double FirstOffset = 32;
 
     private nint _handle;
+    private bool _isDragging;
 
     public WidgetWindow(WidgetViewModel widget, ScreenPosition? position)
     {
         InitializeComponent();
         DataContext = widget;
         Position = position;
-        View.Dragged += (_, _) =>
-        {
-            Position = KeepOnScreen();
-            Moved?.Invoke(this, EventArgs.Empty);
-        };
-        SizeChanged += (_, _) => KeepOnScreen();
+        View.Grabbed += (_, _) => Drag();
+        SizeChanged += (_, _) => Place();
         SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
         Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
     }
@@ -45,37 +42,56 @@ public partial class WidgetWindow : Window
         base.OnSourceInitialized(e);
         _handle = new WindowInteropHelper(this).Handle;
         ToolWindow.Apply(this);
-        if (Position is { } saved)
-        {
-            MoveTo(new Point(saved.X, saved.Y));
-            return;
-        }
-
-        var corner = Screen.PrimaryScreen!.WorkingArea;
-        var offset = FirstOffset * Scale;
-        MoveTo(new Point(corner.X + offset, corner.Y + offset));
+        Place();
     }
 
     private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
-    private void OnDisplaysChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => KeepOnScreen());
+    private void OnDisplaysChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(Place);
 
-    private ScreenPosition? KeepOnScreen()
+    private void Drag()
     {
-        if (_handle == 0 || !GetWindowRect(_handle, out var window)) return Position;
-        var shadow = ShadowRoom.Left * Scale;
-        var widget = new Rect(window.Left + shadow, window.Top + shadow,
-            Math.Max(0, window.Right - window.Left - 2 * shadow), Math.Max(0, window.Bottom - window.Top - 2 * shadow));
-        var target = Placement.Clamp(widget, [.. Screen.AllScreens.Select(s => s.WorkingArea)
+        var before = Corner();
+        _isDragging = true;
+        DragMove();
+        _isDragging = false;
+        if (Corner() == before) return;
+
+        Position = Corner();
+        Position = Place();
+        Moved?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Puts the widget where the person wants it, or as near as the screens allow. Always starting from the wanted place means it
+    /// returns there when the details close or a screen is plugged in again.
+    /// </summary>
+    private ScreenPosition Place()
+    {
+        var wanted = Position ?? FirstPosition();
+        if (_handle == 0 || _isDragging) return wanted;
+
+        var (scale, shadow) = (Scale, ShadowRoom.Left);
+        var size = new Size(Math.Max(0, ActualWidth - 2 * shadow) * scale, Math.Max(0, ActualHeight - 2 * shadow) * scale);
+        var target = Placement.Clamp(new Rect(new Point(wanted.X, wanted.Y), size), [.. Screen.AllScreens.Select(s => s.WorkingArea)
             .Select(area => new Rect(area.X, area.Y, area.Width, area.Height))]);
-        if (target != widget.TopLeft) MoveTo(target);
+        SetWindowPos(_handle, 0, (int)Math.Round(target.X - shadow * scale), (int)Math.Round(target.Y - shadow * scale), 0, 0,
+            NoSize | NoZOrder | NoActivate);
         return new ScreenPosition(target.X, target.Y);
     }
 
-    private void MoveTo(Point widget)
+    private ScreenPosition FirstPosition()
     {
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        return new ScreenPosition(area.X + FirstOffset * Scale, area.Y + FirstOffset * Scale);
+    }
+
+    /// <summary>Where the widget is now, without its shadow.</summary>
+    private ScreenPosition Corner()
+    {
+        GetWindowRect(_handle, out var window);
         var shadow = ShadowRoom.Left * Scale;
-        SetWindowPos(_handle, 0, (int)Math.Round(widget.X - shadow), (int)Math.Round(widget.Y - shadow), 0, 0, NoSize | NoZOrder | NoActivate);
+        return new ScreenPosition(window.Left + shadow, window.Top + shadow);
     }
 
     [StructLayout(LayoutKind.Sequential)]

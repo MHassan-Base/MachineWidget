@@ -31,10 +31,7 @@ public sealed class ClaudeUsage(string folder)
 
         var fiveHour = status!.RateLimits?.FiveHour;
         var usage = new UsageFile(status.Cost?.TotalCostUsd ?? 0, status.ContextWindow?.UsedPercentage, fiveHour?.UsedPercentage, fiveHour?.ResetsAt);
-        Directory.CreateDirectory(folder);
-        var draft = Path.Combine(folder, $"{Guid.NewGuid()}.new");
-        File.WriteAllBytes(draft, JsonSerializer.SerializeToUtf8Bytes(usage, ClaudeUsageJson.Default.UsageFile));
-        File.Move(draft, Path.Combine(folder, $"{id}.json"), overwrite: true);
+        SafeFile.Replace(Path.Combine(folder, $"{id}.json"), JsonSerializer.SerializeToUtf8Bytes(usage, ClaudeUsageJson.Default.UsageFile));
 
         string?[] parts =
         [
@@ -52,11 +49,17 @@ public sealed class ClaudeUsage(string folder)
         {
             try
             {
-                if (file.LastWriteTime.Date < now.LocalDateTime.Date) file.Delete();
-                else if (JsonSerializer.Deserialize(File.ReadAllBytes(file.FullName), ClaudeUsageJson.Default.UsageFile) is { } usage)
+                if (file.LastWriteTime.Date < now.LocalDateTime.Date)
+                {
+                    file.Delete();
+                    continue;
+                }
+
+                using var content = SafeFile.OpenRead(file.FullName);
+                if (JsonSerializer.Deserialize(content, ClaudeUsageJson.Default.UsageFile) is { } usage)
                     today.Add((Path.GetFileNameWithoutExtension(file.Name), file.LastWriteTime, usage));
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception e) when (e is JsonException || SafeFile.IsUnavailable(e))
             {
                 // Being replaced right now; the next read gets it.
             }

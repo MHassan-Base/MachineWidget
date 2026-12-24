@@ -15,9 +15,9 @@ public sealed class ClaudeSessionsTests : IDisposable
 
     public void Dispose() => _folder.Dispose();
 
-    private void Write(string status, int pid = 42, string kind = "interactive") => File.WriteAllText(_folder.File($"{pid}.json"), $$"""
+    private void Write(string status, int pid = 42, string kind = "interactive", long at = 1798104900965) => File.WriteAllText(_folder.File($"{pid}.json"), $$"""
         { "pid": {{pid}}, "sessionId": "s{{pid}}", "cwd": "C:\\work\\portal", "procStart": "777", "kind": "{{kind}}",
-          "name": "Fix the table", "status": "{{status}}", "statusUpdatedAt": 1798104900965, "somethingNew": [1] }
+          "name": "Fix the table", "status": "{{status}}", "statusUpdatedAt": {{at}}, "somethingNew": [1] }
         """);
 
     private SessionState State() => Assert.Single(_sessions.Read()).State;
@@ -91,4 +91,30 @@ public sealed class ClaudeSessionsTests : IDisposable
     [Fact]
     public void Pc_without_Claude_has_no_sessions() =>
         Assert.Empty(new ClaudeSessions(_folder.File("missing"), (_, _) => true).Read());
+
+    [Fact]
+    public void An_impossible_time_is_treated_like_a_damaged_file()
+    {
+        Write("busy", at: long.MaxValue);
+        Assert.Empty(_sessions.Read());
+    }
+
+    [Fact]
+    public void An_unfamiliar_status_after_work_is_not_finished()
+    {
+        Write("busy");
+        State();
+        Write("compacting");
+        Assert.Equal(SessionState.Idle, State());
+    }
+
+    [Fact]
+    public void A_damaged_file_of_a_closed_session_is_dropped()
+    {
+        Write("waiting");
+        State();
+        File.WriteAllText(_folder.File("42.json"), "{");
+        _running.Clear();
+        Assert.Empty(_sessions.Read());
+    }
 }

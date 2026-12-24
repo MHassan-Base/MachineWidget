@@ -5,6 +5,12 @@ namespace MachineWidget.Tests;
 /// <summary>Reads the real machine, so only broad plausibility is asserted.</summary>
 public class LiveReadingTests
 {
+    [Theory]
+    [InlineData(-12500, 12.5)]
+    [InlineData(int.MinValue, null)]
+    public void Windows_unknown_battery_rate_is_unknown(int milliwatts, double? expected) =>
+        Assert.Equal(expected, PowerReader.Drain(milliwatts));
+
     [Fact]
     public async Task This_machine_gives_plausible_readings()
     {

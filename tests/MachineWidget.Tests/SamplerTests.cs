@@ -13,7 +13,7 @@ public class SamplerTests
 
     public SamplerTests()
     {
-        var catalog = new AppCatalog(pid => pid == Idle ? null : @"C:\Apps\tool.exe", _ => "Tool", 7, @"C:\Windows");
+        var catalog = new AppCatalog(pid => pid == Idle ? null : @"C:\Apps\tool.exe", _ => new ProgramLabel(null, "Tool"), 7, @"C:\Windows");
         _sampler = new Sampler(() => _now, catalog, processors: 4);
     }
 
@@ -70,7 +70,7 @@ public class SamplerTests
     public void Gives_the_processes_behind_an_app()
     {
         Next(Read(0, Process(Tool, 1), Process(Helper, 1)));
-        Assert.Equal([Tool, Helper], _sampler.ProcessesOf("tool").Select(p => p.Pid));
+        Assert.Equal([Tool, Helper], _sampler.ProcessesOf(_sampler.Next().Apps[0].Id).Select(p => p.Pid));
         Assert.Empty(_sampler.ProcessesOf("gone"));
     }
 }

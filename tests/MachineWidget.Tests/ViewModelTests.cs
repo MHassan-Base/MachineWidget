@@ -109,4 +109,41 @@ public class ViewModelTests
         Assert.Equal((WidgetMode.Pill, Metric.Gpu), (widget.Mode, widget.Metric));
         Assert.True(widget.Tiles[2].IsSelected);
     }
+
+    [Fact]
+    public void Says_so_when_readings_stop_and_recovers()
+    {
+        _widget.Show(Calm, []);
+        _widget.ShowUnreadable();
+        Assert.Equal((Tone.Warn, "No new readings", "Trying again every second"), (_widget.Tone, _widget.Headline, _widget.Subtitle));
+        _widget.SelectMetric.Execute(Metric.Cpu);
+        Assert.Equal("No new readings", _widget.Headline);
+
+        _widget.Show(Calm, []);
+        Assert.Equal("All good", _widget.Headline);
+    }
+
+    [Fact]
+    public void Unknown_power_use_is_a_dash()
+    {
+        _widget.SelectMetric.Execute(Metric.Heat);
+        _widget.Show(Calm with { Battery = Calm.Battery! with { Watts = null } }, []);
+        Assert.Contains("Power use –", RowText());
+    }
+
+    [Fact]
+    public void Leaving_the_settings_stops_listening_for_a_shortcut()
+    {
+        _widget.ToggleDetails.Execute(null);
+        _widget.Settings.Record.Execute(null);
+        _widget.ToggleDetails.Execute(null);
+        Assert.Equal((false, "Ctrl + Alt + M"), (_widget.Settings.IsRecording, _widget.Settings.KeyText));
+    }
+
+    [Fact]
+    public void Says_so_when_even_the_first_reading_fails()
+    {
+        _widget.ShowUnreadable();
+        Assert.Equal("No new readings", _widget.Headline);
+    }
 }

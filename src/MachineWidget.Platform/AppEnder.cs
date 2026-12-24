@@ -4,9 +4,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MachineWidget.Platform;
 
-public enum EndResult { Ended, Refused }
+public enum EndResult { Ended, StillOpen, Refused }
 
-/// <summary>Ends an app: asks its windows to close, then stops whatever is left.</summary>
+/// <summary>Ends an app without discarding unsaved work, unless told to.</summary>
 public static partial class AppEnder
 {
     private const uint Terminate = 0x1, QueryLimited = 0x1000, Synchronize = 0x100000;
@@ -14,7 +14,11 @@ public static partial class AppEnder
     private const int AlreadyGone = 87; // ERROR_INVALID_PARAMETER: no process has this id.
     private static readonly TimeSpan Courtesy = TimeSpan.FromSeconds(3), Poll = TimeSpan.FromMilliseconds(100);
 
-    public static Task<EndResult> EndAsync(IReadOnlyList<ProcessUse> processes) => Task.Run(async () =>
+    /// <summary>
+    /// Asks the app's windows to close and stops what has no window. A process that keeps running after its window was asked is
+    /// probably showing "Save changes?", so nothing is stopped then, unless <paramref name="force"/> says to.
+    /// </summary>
+    public static Task<EndResult> EndAsync(IReadOnlyList<ProcessUse> processes, bool force) => Task.Run(async () =>
     {
         var refused = false;
         var open = new List<(int Pid, SafeProcessHandle Handle)>();
@@ -34,7 +38,12 @@ public static partial class AppEnder
             }
 
             var handles = open.ConvertAll(p => p.Handle);
-            if (AskWindowsToClose([.. open.Select(p => p.Pid)])) await AllGoneAsync(handles, Courtesy);
+            if (!force)
+            {
+                var asked = AskWindowsToClose([.. open.Select(p => p.Pid)]);
+                if (asked.Count > 0) await AllGoneAsync(handles, Courtesy);
+                if (open.Exists(p => asked.Contains(p.Pid) && IsRunning(p.Handle))) return EndResult.StillOpen;
+            }
 
             // A process that is already on its way out refuses to be stopped, so judge by what is left.
             foreach (var handle in handles.Where(IsRunning)) TerminateProcess(handle, 1);
@@ -59,13 +68,14 @@ public static partial class AppEnder
         return true;
     }
 
-    private static bool AskWindowsToClose(HashSet<int> pids)
+    /// <summary>Returns the processes whose windows were asked.</summary>
+    private static HashSet<int> AskWindowsToClose(HashSet<int> pids)
     {
-        var asked = false;
+        var asked = new HashSet<int>();
         EnumWindows((window, _) =>
         {
             GetWindowThreadProcessId(window, out var pid);
-            if (pids.Contains(pid) && IsWindowVisible(window)) asked |= PostMessage(window, CloseMessage, 0, 0);
+            if (pids.Contains(pid) && IsWindowVisible(window) && PostMessage(window, CloseMessage, 0, 0)) asked.Add(pid);
             return true;
         }, 0);
         return asked;

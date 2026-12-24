@@ -87,7 +87,7 @@ public class AlertsTests
     {
         var alert = Assert.Single(Alerts.Evaluate(
             Calm with { MemoryGb = 14, Apps = [Chrome with { MemoryGb = 7.1 }, WindowsApp] }, [], AlertLevel.Normal));
-        Assert.Equal(new Alert("mem", Tone.Bad, "Memory is full", "Chrome has 7.1 GB",
+        Assert.Equal(new Alert("mem", "mem", Tone.Bad, "Memory is full", "Chrome has 7.1 GB",
             new AlertAction("End Chrome", ActionKind.EndApp, "chrome")), alert);
     }
 
@@ -97,7 +97,23 @@ public class AlertsTests
 
     [Fact]
     public void Claude_alert_opens_its_terminal() =>
-        Assert.Equal(new Alert("ask", Tone.Warn, "Claude needs your OK", "machinewidget",
+        Assert.Equal(new Alert("ask", $"ask s1 {Noon.ToUnixTimeMilliseconds()}", Tone.Warn, "Claude needs your OK", "machinewidget",
             new AlertAction("Open terminal", ActionKind.OpenTerminal, "s1")),
             Assert.Single(Alerts.Evaluate(Calm, [Session(SessionState.Asking)], AlertLevel.Normal)));
+
+    [Fact]
+    public void Every_waiting_session_gets_its_own_alert()
+    {
+        var alerts = Alerts.Evaluate(Calm, [Session(SessionState.Asking), Session(SessionState.Asking) with { Id = "s2" }], AlertLevel.Normal);
+        Assert.Equal(["s1", "s2"], alerts.Select(a => a.Action!.Target));
+        Assert.Equal(2, alerts.DistinctBy(a => a.Key).Count());
+    }
+
+    [Fact]
+    public void Asking_again_is_a_new_alert()
+    {
+        string Key(DateTimeOffset since) =>
+            Assert.Single(Alerts.Evaluate(Calm, [Session(SessionState.Asking) with { Since = since }], AlertLevel.Normal)).Key;
+        Assert.NotEqual(Key(Noon), Key(Noon.AddSeconds(3)));
+    }
 }

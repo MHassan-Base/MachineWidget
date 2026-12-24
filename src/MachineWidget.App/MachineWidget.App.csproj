@@ -4,6 +4,7 @@
     <AssemblyName>MachineWidget</AssemblyName>
     <RootNamespace>MachineWidget.App</RootNamespace>
     <Product>Machine widget</Product>
+    <AssemblyTitle>Machine widget</AssemblyTitle>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>MachineWidget.App.Program</StartupObject>

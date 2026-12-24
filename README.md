@@ -23,6 +23,14 @@ status line, which needs this in `~/.claude/settings.json`:
 "statusLine": { "type": "command", "command": "C:/Users/<you>/AppData/Local/Programs/MachineWidget/MachineWidget.exe --statusline" }
 ```
 
+The widget's pop-ups replace Claude Code's own `Notification` and `Stop` hooks. If you removed those and uninstall the widget,
+put them back.
+
+## Ending apps
+
+"End it" asks the app to close, as its X button does. If it stays open, usually to ask about unsaved work, the widget leaves it
+alone and offers "End anyway".
+
 ## Heat
 
 Windows gives CPU core temperature only to admin drivers, so the Heat tile shows the graphics chip, and "Too hot" compares it with

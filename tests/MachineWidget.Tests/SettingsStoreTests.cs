@@ -55,4 +55,14 @@ public sealed class SettingsStoreTests : IDisposable
             _store.Save(new Settings { Sound = false });
         Assert.True(_store.Load().Sound);
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{ \"Sound\": true }")]
+    [InlineData("{ \"Level\": 7 }")]
+    public void Missing_or_impossible_settings_keep_their_defaults(string content)
+    {
+        File.WriteAllText(_folder.File("settings.json"), content);
+        Assert.Equal(new Settings(), _store.Load());
+    }
 }

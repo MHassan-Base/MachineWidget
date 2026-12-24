@@ -18,7 +18,7 @@ public static class Format
 
     public static string WholeDiskRate(double value) => Number(value, "0") + " MB/s";
 
-    public static string Watts(double value) => Number(value, "0") + " W";
+    public static string Watts(double? value) => value is { } watts ? Number(watts, "0") + " W" : Missing;
 
     public static string Dollars(double value) => "$" + Number(value, "0.00");
 

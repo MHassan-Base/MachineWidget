@@ -8,7 +8,8 @@ public enum ActionKind { EndApp, OpenTerminal }
 
 public sealed record AlertAction(string Label, ActionKind Kind, string Target);
 
-public sealed record Alert(string Kind, Tone Tone, string Title, string Text, AlertAction? Action);
+/// <param name="Key">The same for as long as it is the same alert. Every Claude question is a new one.</param>
+public sealed record Alert(string Kind, string Key, Tone Tone, string Title, string Text, AlertAction? Action);
 
 /// <summary>Everything that wants attention, most urgent first.</summary>
 public static class Alerts
@@ -26,26 +27,26 @@ public static class Alerts
     public static IReadOnlyList<Alert> Evaluate(Sample sample, IReadOnlyList<ClaudeSession> sessions, AlertLevel level)
     {
         var limits = For(level);
-        Alert?[] candidates =
+        IEnumerable<Alert?> candidates =
         [
-            Claude(sessions, SessionState.Asking, "ask", Tone.Warn, "Claude needs your OK"),
+            .. Claude(sessions, SessionState.Asking, "ask", Tone.Warn, "Claude needs your OK"),
             Hot(sample, limits),
             LowBattery(sample, limits),
             FullMemory(sample, limits),
-            Claude(sessions, SessionState.Finished, "done", Tone.Done, "Claude is finished"),
+            .. Claude(sessions, SessionState.Finished, "done", Tone.Done, "Claude is finished"),
             BusyCpu(sample, limits),
         ];
         return [.. candidates.OfType<Alert>()];
     }
 
-    private static Alert? Claude(IReadOnlyList<ClaudeSession> sessions, SessionState state, string kind, Tone tone, string title) =>
-        sessions.FirstOrDefault(s => s.State == state) is { } session
-            ? new Alert(kind, tone, title, session.Name, new AlertAction("Open terminal", ActionKind.OpenTerminal, session.Id))
-            : null;
+    private static IEnumerable<Alert> Claude(IReadOnlyList<ClaudeSession> sessions, SessionState state, string kind, Tone tone, string title) =>
+        sessions.Where(session => session.State == state).Select(session => new Alert(
+            kind, $"{kind} {session.Id} {session.Since.ToUnixTimeMilliseconds()}", tone, title, session.Name,
+            new AlertAction("Open terminal", ActionKind.OpenTerminal, session.Id)));
 
     private static Alert? Hot(Sample sample, Limits limits) =>
         sample.Heat is { Gpu: { } degrees, GpuLimit: { } limit } && degrees >= limit + limits.HeatOffset
-            ? new Alert("heat", Tone.Bad, "Too hot",
+            ? new Alert("heat", "heat", Tone.Bad, "Too hot",
                 degrees >= limit
                     ? $"GPU is {Format.Degrees(degrees)} and slowing down"
                     : $"GPU is {Format.Degrees(degrees)}, it slows down at {Format.Degrees(limit)}",
@@ -57,7 +58,7 @@ public static class Alerts
         if (sample.Battery is not { PluggedIn: false } battery || battery.Charge > limits.Battery) return null;
         var title = battery.Left is { } left ? $"Plug in, {Format.Duration(left)} left" : "Plug in";
         var drain = sample.Apps.Where(a => a.CanEnd).MaxBy(a => a.Cpu * 0.3 + a.Gpu * 0.35);
-        return new Alert("batt", Tone.Bad, title,
+        return new Alert("batt", "batt", Tone.Bad, title,
             drain is null ? $"Battery {Format.WholePercent(battery.Charge)}" : $"{drain.Name} is likely draining it", null);
     }
 
@@ -65,7 +66,7 @@ public static class Alerts
     {
         if (sample.MemoryPercent < limits.Memory) return null;
         var app = Top(sample, a => a.MemoryGb);
-        return new Alert("mem", Tone.Bad, "Memory is full",
+        return new Alert("mem", "mem", Tone.Bad, "Memory is full",
             app is null ? $"{Format.WholePercent(sample.MemoryPercent)} used" : $"{app.Name} has {Format.Gigabytes(app.MemoryGb)}", End(app));
     }
 
@@ -73,7 +74,7 @@ public static class Alerts
     {
         if (sample.Cpu < limits.Cpu) return null;
         var app = Top(sample, a => a.Cpu);
-        return new Alert("cpu", Tone.Warn, app is null ? "CPU is busy" : $"{app.Name} is busy",
+        return new Alert("cpu", "cpu", Tone.Warn, app is null ? "CPU is busy" : $"{app.Name} is busy",
             $"Using {Format.Percent(app?.Cpu ?? sample.Cpu)} of the CPU", End(app));
     }
 

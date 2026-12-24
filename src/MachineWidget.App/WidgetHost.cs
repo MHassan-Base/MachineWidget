@@ -6,7 +6,8 @@ namespace MachineWidget.App;
 /// <summary>What the widget can ask this PC to do.</summary>
 public interface IWidgetHost
 {
-    Task<EndResult> EndAppAsync(string appId);
+    /// <param name="force">Also when the app still has a window open, which may lose unsaved work.</param>
+    Task<EndResult> EndAppAsync(string appId, bool force);
 
     Task<EndResult> StopServerAsync(DevServer server);
 
@@ -46,20 +47,22 @@ public sealed class WidgetHost : IWidgetHost
 
     public (UsageTotals Usage, IReadOnlyList<DevServer> Servers) ReadDev() => (_usage.Read(DateTimeOffset.Now), _servers.Read());
 
-    public Task<EndResult> EndAppAsync(string appId) => AppEnder.EndAsync(_sampler.ProcessesOf(appId));
+    public Task<EndResult> EndAppAsync(string appId, bool force) => AppEnder.EndAsync(_sampler.ProcessesOf(appId), force);
 
     public Task<EndResult> StopServerAsync(DevServer server) => Task.Run(() =>
     {
         // Look again: since the list was drawn the server may have stopped and its id gone to something else.
         var process = _servers.Read().Contains(server) ? _sampler.Find(server.Pid) : null;
-        return AppEnder.EndAsync(process is { } found ? [found] : []);
+        return AppEnder.EndAsync(process is { } found ? [found] : [], force: false);
     });
 
     public void OpenTerminal(string sessionId)
     {
         if (_latest.FirstOrDefault(s => s.Id == sessionId) is not { } session) return;
-        _sessions.MarkSeen(sessionId);
         // Finding the tab talks to the terminal, which may take a moment to answer.
-        Task.Run(() => TerminalFocus.Open(session.Pid, session.Title, _sampler.Find));
+        Task.Run(() =>
+        {
+            if (TerminalFocus.Open(session.Pid, session.Title, _sampler.Find)) _sessions.MarkSeen(sessionId);
+        });
     }
 }

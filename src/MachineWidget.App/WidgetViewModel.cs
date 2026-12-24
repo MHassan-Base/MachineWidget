@@ -26,7 +26,7 @@ public sealed class TileViewModel(Metric metric, string name, string shortName) 
     public override string ToString() => Name;
 }
 
-public enum RowKind { Plain, Endable, Question, Ending, Refused }
+public enum RowKind { Plain, Endable, Question, Ending, StillOpen, Refused }
 
 public sealed record RowContent(string Label, string Value = "", double Share = 0, RowKind Kind = RowKind.Plain, string? AppId = null);
 
@@ -125,6 +125,7 @@ public sealed class WidgetViewModel : Observable
         {
             _ending = null;
             _pinned = null;
+            Settings.StopRecording();
             Refresh();
         });
         OpenTerminal = new(host.OpenTerminal);
@@ -148,7 +149,7 @@ public sealed class WidgetViewModel : Observable
     public Command<string> AskToEnd { get; }
     public Command ConfirmEnd { get; }
 
-    /// <summary>Drops any question and returns to now.</summary>
+    /// <summary>Drops any question, stops listening for a shortcut and returns to now.</summary>
     public Command KeepApp { get; }
 
     public Command<string> OpenTerminal { get; }
@@ -207,6 +208,13 @@ public sealed class WidgetViewModel : Observable
         return alerts;
     }
 
+    /// <summary>The PC could not be read this time. The old numbers stay, but the header says so.</summary>
+    public void ShowUnreadable()
+    {
+        _alert = new Alert("stale", "stale", Tone.Warn, "No new readings", "Trying again every second", null);
+        Refresh();
+    }
+
     public void ShowHealth(IReadOnlyList<HealthRow> rows)
     {
         _healthRows = rows;
@@ -223,7 +231,7 @@ public sealed class WidgetViewModel : Observable
 
     private async Task StopAsync(DevServer server)
     {
-        if (await _host.StopServerAsync(server) == EndResult.Refused) Dev.Refuse(server);
+        if (await _host.StopServerAsync(server) != EndResult.Ended) Dev.Refuse(server);
     }
 
     private static string Doing(ClaudeSession session, DateTimeOffset now) => session.State switch
@@ -247,19 +255,31 @@ public sealed class WidgetViewModel : Observable
 
     private async Task EndAsync()
     {
-        if (_ending is not { Kind: RowKind.Question } asked) return;
-        _ending = asked with { Kind = RowKind.Ending };
+        if (_ending is not { Kind: RowKind.Question or RowKind.StillOpen } asked) return;
+        var ending = asked with { Kind = RowKind.Ending };
+        _ending = ending;
         Refresh();
 
-        var result = await _host.EndAppAsync(asked.Id);
-        _ending = result == EndResult.Refused ? asked with { Kind = RowKind.Refused } : null;
+        var result = await _host.EndAppAsync(asked.Id, force: asked.Kind == RowKind.StillOpen);
+        // By now the person may be answering a question about another app, which must stay.
+        if (_ending is not null && _ending != ending) return;
+        _ending = result switch
+        {
+            EndResult.StillOpen => asked with { Kind = RowKind.StillOpen },
+            EndResult.Refused => asked with { Kind = RowKind.Refused },
+            _ => null,
+        };
         Refresh();
     }
 
     private void Refresh()
     {
         foreach (var tile in Tiles) tile.IsSelected = tile.Metric == _metric;
-        if (_sample is not { } live) return;
+        if (_sample is not { } live)
+        {
+            if (_alert is { } only) (Tone, Headline, Subtitle, ActionLabel) = Describe(only);
+            return;
+        }
 
         LastMoment = _history.Samples.Count - 1;
         var pinnedAt = _pinned is null ? -1 : _history.Samples.IndexOf(_pinned);
@@ -290,8 +310,10 @@ public sealed class WidgetViewModel : Observable
             return (Tone.Calm, $"At {past.At.ToLocalTime():t}", question, "Back to now");
         }
 
-        return _alert is { } alert ? (alert.Tone, alert.Title, alert.Text, alert.Action?.Label) : (Tone.Calm, "All good", Calm(live), null);
+        return _alert is { } alert ? Describe(alert) : (Tone.Calm, "All good", Calm(live), null);
     }
+
+    private static (Tone, string, string, string?) Describe(Alert alert) => (alert.Tone, alert.Title, alert.Text, alert.Action?.Label);
 
     private void ShowHealthWith(Heat heat)
     {
@@ -335,6 +357,7 @@ public sealed class WidgetViewModel : Observable
         {
             RowKind.Question => $"End {name}?",
             RowKind.Ending => $"Ending {name}",
+            RowKind.StillOpen => $"{name} is still open",
             _ => $"Couldn't end {name}",
         };
         return new RowContent(label, Kind: kind, AppId: id);

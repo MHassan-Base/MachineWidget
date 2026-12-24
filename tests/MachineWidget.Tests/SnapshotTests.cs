@@ -16,14 +16,16 @@ namespace MachineWidget.Tests;
 public class SnapshotTests
 {
     [Fact]
-    public Task Card_and_pill_draw_at_their_designed_size() => OnUiThread(() =>
+    public Task Card_and_pill_draw_at_their_designed_size() => UiThread.Run(() =>
     {
         foreach (var dark in new[] { false, true })
         {
             Theme.Apply(Application.Current.Resources, dark);
             var suffix = dark ? "dark" : "light";
 
-            var widget = NewWidget();
+            var host = new FakeHost();
+            host.Result.SetResult(EndResult.StillOpen);
+            var widget = NewWidget(host: host);
             ClaudeSession[] sessions = [Session(SessionState.Working), Session(SessionState.Idle) with { Id = "s2", Name = "portal" }];
             widget.Show(Calm, sessions);
             var card = Draw(widget, $"card-{suffix}");
@@ -33,6 +35,8 @@ public class SnapshotTests
             widget.Show(Calm with { MemoryGb = 14, Cpu = 45, Apps = [Chrome with { MemoryGb = 7.1 }, WindowsApp, Node] }, []);
             widget.Act.Execute(null);
             Draw(widget, $"card-alert-{suffix}");
+            widget.ConfirmEnd.Execute(null);
+            Draw(widget, $"card-still-open-{suffix}");
 
             widget.ToggleDetails.Execute(null);
             for (var i = 0; i < 90; i++) widget.Show(BusyHour(i), sessions);
@@ -102,29 +106,4 @@ public class SnapshotTests
     }
 
     private static double Brightness(Color colour) => (colour.R + colour.G + colour.B) / 765.0;
-
-    private static Task OnUiThread(Action draw)
-    {
-        var done = new TaskCompletionSource();
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                draw();
-                done.SetResult();
-            }
-            catch (Exception e)
-            {
-                done.SetException(e);
-            }
-            finally
-            {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return done.Task;
-    }
 }

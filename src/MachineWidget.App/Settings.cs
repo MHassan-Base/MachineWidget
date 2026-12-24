@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows.Input;
 using MachineWidget.Core;
+using MachineWidget.Platform;
 
 namespace MachineWidget.App;
 
@@ -32,15 +33,20 @@ public sealed record Shortcut(ModifierKeys Modifiers, Key Key)
 public sealed record ScreenPosition(double X, double Y);
 
 /// <summary>What the widget remembers between runs.</summary>
+/// <remarks>Settable, because the JSON reader only keeps the defaults of missing settings when it can set the others afterwards.</remarks>
 public sealed record Settings
 {
-    public WidgetMode Mode { get; init; } = WidgetMode.Card;
-    public WidgetTab Tab { get; init; } = WidgetTab.History;
-    public Metric Metric { get; init; } = Metric.Memory;
-    public bool Sound { get; init; } = true;
-    public AlertLevel Level { get; init; } = AlertLevel.Normal;
-    public Shortcut Key { get; init; } = new(ModifierKeys.Control | ModifierKeys.Alt, System.Windows.Input.Key.M);
-    public ScreenPosition? Position { get; init; }
+    public WidgetMode Mode { get; set; } = WidgetMode.Card;
+    public WidgetTab Tab { get; set; } = WidgetTab.History;
+    public Metric Metric { get; set; } = Metric.Memory;
+    public bool Sound { get; set; } = true;
+    public AlertLevel Level { get; set; } = AlertLevel.Normal;
+    public Shortcut Key { get; set; } = new(ModifierKeys.Control | ModifierKeys.Alt, System.Windows.Input.Key.M);
+    public ScreenPosition? Position { get; set; }
+
+    /// <summary>False when a file names a choice that does not exist.</summary>
+    [JsonIgnore]
+    public bool IsValid => Enum.IsDefined(Mode) && Enum.IsDefined(Tab) && Enum.IsDefined(Metric) && Enum.IsDefined(Level);
 }
 
 public sealed class SettingsStore(string folder)
@@ -52,30 +58,17 @@ public sealed class SettingsStore(string folder)
     {
         try
         {
-            using var file = File.OpenRead(_file);
-            return JsonSerializer.Deserialize(file, SettingsJson.Default.Settings) ?? new Settings();
+            using var file = SafeFile.OpenRead(_file);
+            return JsonSerializer.Deserialize(file, SettingsJson.Default.Settings) is { IsValid: true } saved ? saved : new Settings();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is JsonException || SafeFile.IsUnavailable(e))
         {
             return new Settings();
         }
     }
 
-    /// <summary>Writes beside the file and swaps, so a crash never leaves half a file.</summary>
-    public void Save(Settings settings)
-    {
-        try
-        {
-            Directory.CreateDirectory(folder);
-            var draft = _file + ".new";
-            File.WriteAllBytes(draft, JsonSerializer.SerializeToUtf8Bytes(settings, SettingsJson.Default.Settings));
-            File.Move(draft, _file, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // A full or locked disk costs a preference, not the widget. The next change saves everything again.
-        }
-    }
+    public void Save(Settings settings) =>
+        SafeFile.Replace(_file, JsonSerializer.SerializeToUtf8Bytes(settings, SettingsJson.Default.Settings));
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, RespectNullableAnnotations = true)]

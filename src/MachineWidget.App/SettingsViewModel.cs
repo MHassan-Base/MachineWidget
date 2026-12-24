@@ -32,7 +32,7 @@ public sealed class SettingsViewModel : Observable
         (_system, _sound, _level, _key) = (system, saved.Sound, saved.Level, saved.Key);
         Record = new(() =>
         {
-            if (IsRecording) UseKey(_key);
+            if (IsRecording) StopRecording();
             else Listen();
         });
         UseKey(_key);
@@ -57,7 +57,7 @@ public sealed class SettingsViewModel : Observable
     {
         if (key == System.Windows.Input.Key.Escape)
         {
-            UseKey(_key);
+            StopRecording();
             return;
         }
 
@@ -65,8 +65,14 @@ public sealed class SettingsViewModel : Observable
             or System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt
             or System.Windows.Input.Key.LeftShift or System.Windows.Input.Key.RightShift
             or System.Windows.Input.Key.LWin or System.Windows.Input.Key.RWin;
-        // Without Ctrl or Alt the shortcut would swallow ordinary typing everywhere.
-        if (!isModifier && (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) UseKey(new Shortcut(modifiers, key));
+        // Without Ctrl or Alt the shortcut would swallow ordinary typing everywhere, and the Windows key belongs to Windows.
+        if (!isModifier && !modifiers.HasFlag(ModifierKeys.Windows) && (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) UseKey(new Shortcut(modifiers, key));
+    }
+
+    /// <summary>Goes back to the shortcut from before.</summary>
+    public void StopRecording()
+    {
+        if (IsRecording) UseKey(_key);
     }
 
     private void Listen()

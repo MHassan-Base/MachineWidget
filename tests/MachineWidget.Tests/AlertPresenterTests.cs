@@ -9,10 +9,10 @@ public class AlertPresenterTests
     private readonly AlertPresenter _presenter = new(_ => { });
     private int _second;
 
-    private static Alert Of(string kind) => new(kind, Tone.Bad, kind, "", null);
+    private static Alert Of(string key) => new(key.Split(' ')[0], key, Tone.Bad, key, "", null);
 
     private string[] Tick(params string[] kinds) =>
-        [.. _presenter.Update([.. kinds.Select(Of)], Noon.AddSeconds(_second++)).Select(a => a.Kind)];
+        [.. _presenter.Update([.. kinds.Select(Of)], Noon.AddSeconds(_second++)).Select(a => a.Key)];
 
     [Fact]
     public void Each_alert_pops_once()
@@ -41,9 +41,9 @@ public class AlertPresenterTests
     {
         Tick("ask", "mem");
         for (var i = 0; i < 9; i++) Tick("ask", "mem");
-        Assert.Equal(["ask", "mem"], _presenter.Open.Select(a => a.Kind));
+        Assert.Equal(["ask", "mem"], _presenter.Open.Select(a => a.Key));
         Tick("ask", "mem");
-        Assert.Equal(["ask"], _presenter.Open.Select(a => a.Kind));
+        Assert.Equal(["ask"], _presenter.Open.Select(a => a.Key));
     }
 
     [Fact]
@@ -76,5 +76,14 @@ public class AlertPresenterTests
         presenter.Act.Execute(presenter.Open[0]);
         Assert.Equal([action], done);
         Assert.Empty(presenter.Open);
+    }
+
+    [Fact]
+    public void A_second_session_pops_and_closes_on_its_own()
+    {
+        Tick("ask a");
+        Assert.Equal(["ask b"], Tick("ask a", "ask b"));
+        Tick("ask b");
+        Assert.Equal(["ask b"], _presenter.Open.Select(a => a.Key));
     }
 }

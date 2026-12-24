@@ -4,10 +4,11 @@ using MachineWidget.Core;
 namespace MachineWidget.Platform;
 
 /// <summary>Battery and memory totals, both cheap enough to read every second.</summary>
-internal static partial class PowerReader
+public static partial class PowerReader
 {
     private const int SystemBatteryState = 5;
-    private const uint Unknown = uint.MaxValue;
+    private const uint UnknownTime = uint.MaxValue;
+    private const int UnknownRate = int.MinValue;
 
     /// <summary>Null on a PC without a battery.</summary>
     public static Battery? Battery()
@@ -18,9 +19,12 @@ internal static partial class PowerReader
         var charge = Math.Min(100, 100.0 * state.RemainingCapacity / state.MaxCapacity);
         var pluggedIn = state.OnMains != 0;
         return new Battery(charge, pluggedIn,
-            Watts: state.Discharging != 0 ? Math.Abs(state.Rate) / 1000.0 : 0,
-            Left: pluggedIn || state.EstimatedSeconds is 0 or Unknown ? null : TimeSpan.FromSeconds(state.EstimatedSeconds));
+            Watts: state.Discharging != 0 ? Drain(state.Rate) : 0,
+            Left: pluggedIn || state.EstimatedSeconds is 0 or UnknownTime ? null : TimeSpan.FromSeconds(state.EstimatedSeconds));
     }
+
+    /// <summary>Watts from Windows' rate in milliwatts, which is negative while discharging.</summary>
+    public static double? Drain(int milliwatts) => milliwatts == UnknownRate ? null : Math.Abs(milliwatts) / 1000.0;
 
     public static (double UsedGb, double TotalGb) Memory()
     {

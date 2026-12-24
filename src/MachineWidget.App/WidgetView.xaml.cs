@@ -19,8 +19,8 @@ public partial class WidgetView : UserControl
         };
     }
 
-    /// <summary>Raised after the person has moved the widget.</summary>
-    public event EventHandler? Dragged;
+    /// <summary>Raised when the person takes hold of the widget to move it.</summary>
+    public event EventHandler? Grabbed;
 
     private void OnWidgetChanged(object? sender, PropertyChangedEventArgs change)
     {
@@ -49,9 +49,12 @@ public partial class WidgetView : UserControl
         base.OnPreviewKeyDown(e);
     }
 
-    private void Drag(object sender, MouseButtonEventArgs e)
+    /// <summary>Looking elsewhere ends the wait for a new shortcut, or the old one would stay switched off.</summary>
+    protected override void OnIsKeyboardFocusWithinChanged(DependencyPropertyChangedEventArgs e)
     {
-        Window.GetWindow(this)?.DragMove();
-        Dragged?.Invoke(this, EventArgs.Empty);
+        base.OnIsKeyboardFocusWithinChanged(e);
+        if (!IsKeyboardFocusWithin && DataContext is WidgetViewModel widget) widget.Settings.StopRecording();
     }
+
+    private void Grab(object sender, MouseButtonEventArgs e) => Grabbed?.Invoke(this, EventArgs.Empty);
 }

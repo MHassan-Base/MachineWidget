@@ -2,10 +2,16 @@ using System.Diagnostics;
 
 namespace MachineWidget.Platform;
 
+/// <summary>What a program's file says about itself.</summary>
+public readonly record struct ProgramLabel(string? Product, string? Description);
+
 public sealed record AppIdentity(string Id, string Name, bool CanEnd);
 
-/// <summary>Groups processes into the apps a person would recognise. Each process is looked up once.</summary>
-public sealed class AppCatalog(Func<int, string?> pathOf, Func<string, string?> productOf, int ownPid, string windowsFolder)
+/// <summary>
+/// Groups processes into the apps a person would recognise. Each process is looked up once.
+/// Programs that only share a product, such as Word and Excel, stay apart: ending one must never end the other.
+/// </summary>
+public sealed class AppCatalog(Func<int, string?> pathOf, Func<string, ProgramLabel> labelOf, int ownPid, string windowsFolder)
 {
     private static readonly AppIdentity Windows = new("windows", "Windows", CanEnd: false);
 
@@ -13,7 +19,7 @@ public sealed class AppCatalog(Func<int, string?> pathOf, Func<string, string?> 
     private readonly Dictionary<int, (long Started, AppIdentity App)> _known = [];
 
     public static AppCatalog ForThisMachine() => new(
-        ProcessReader.PathOf, ProductNameOf, Environment.ProcessId,
+        ProcessReader.PathOf, LabelOf, Environment.ProcessId,
         Environment.GetFolderPath(Environment.SpecialFolder.Windows));
 
     public AppIdentity Resolve(int pid, long started)
@@ -32,22 +38,24 @@ public sealed class AppCatalog(Func<int, string?> pathOf, Func<string, string?> 
         if (pathOf(pid) is not { } path || !path.Contains('\\')
             || path.StartsWith(_windowsPrefix, StringComparison.OrdinalIgnoreCase)) return Windows;
 
-        var product = productOf(path)?.Trim();
+        var (product, description) = labelOf(path);
         if (product?.StartsWith("Microsoft® Windows®", StringComparison.Ordinal) == true) return Windows;
 
-        var name = string.IsNullOrEmpty(product) ? Path.GetFileNameWithoutExtension(path) : product;
-        return new AppIdentity(name.ToLowerInvariant(), name, CanEnd: pid != ownPid);
+        var program = Path.GetFileNameWithoutExtension(path);
+        var name = new[] { description, product }.FirstOrDefault(text => !string.IsNullOrWhiteSpace(text))?.Trim() ?? program;
+        return new AppIdentity($"{name}|{program}".ToLowerInvariant(), name, CanEnd: pid != ownPid);
     }
 
-    private static string? ProductNameOf(string path)
+    private static ProgramLabel LabelOf(string path)
     {
         try
         {
-            return FileVersionInfo.GetVersionInfo(path).ProductName;
+            var file = FileVersionInfo.GetVersionInfo(path);
+            return new ProgramLabel(file.ProductName, file.FileDescription);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (SafeFile.IsUnavailable(e))
         {
-            return null;
+            return default;
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using MachineWidget.Core;
 using MachineWidget.Platform;
@@ -52,7 +53,7 @@ public sealed class WidgetApp : Application
     /// <summary>Brings the widget back when it is started a second time.</summary>
     public void Reveal() => SetShown(true);
 
-    /// <remarks>Awaited here so that a failure ends the app visibly instead of leaving old numbers on screen.</remarks>
+    /// <remarks>Awaited here so that a bug ends the app visibly instead of leaving old numbers on screen.</remarks>
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -75,25 +76,38 @@ public sealed class WidgetApp : Application
         base.OnExit(e);
     }
 
-    /// <summary>Samples off the UI thread and only hands over finished results.</summary>
+    /// <summary>Samples off the UI thread and only hands over finished results. A failed reading is tried again on the next beat.</summary>
     private async Task WatchAsync()
     {
         using var timer = new PeriodicTimer(Beat);
         do
         {
-            var (sample, sessions) = await Task.Run(_host.Read);
-            var fresh = _presenter.Update(_widget.Show(sample, sessions), sample.At);
-            if (fresh.Count > 0 && _widget.Settings.Sound) Chime.Play();
-            _tray.AlertsArePaused = _presenter.IsPaused;
-            if (!_hasAppeared) SetShown(true);
-            if (IsOpen(WidgetTab.Health) && sample.At - _healthReadAt > HealthLife) _ = ReadHealthAsync(sample.At);
-            if (IsOpen(WidgetTab.Dev))
+            if (await TryReadAsync(_host.Read) is var (sample, sessions))
             {
-                var (usage, servers) = await Task.Run(_host.ReadDev);
-                _widget.ShowDev(usage, servers);
+                var fresh = _presenter.Update(_widget.Show(sample, sessions), sample.At);
+                if (fresh.Count > 0 && _widget.Settings.Sound) Chime.Play();
+                _tray.AlertsArePaused = _presenter.IsPaused;
+                if (IsOpen(WidgetTab.Health) && sample.At - _healthReadAt > HealthLife) _ = ReadHealthAsync(sample.At);
             }
+
+            if (IsOpen(WidgetTab.Dev) && await TryReadAsync(_host.ReadDev) is var (usage, servers)) _widget.ShowDev(usage, servers);
+            if (!_hasAppeared) SetShown(true);
         }
         while (await timer.WaitForNextTickAsync(_closing.Token));
+    }
+
+    private async Task<T?> TryReadAsync<T>(Func<T> read) where T : struct
+    {
+        try
+        {
+            return await Task.Run(read);
+        }
+        catch (Exception e)
+        {
+            Trace.TraceError(e.ToString());
+            _widget.ShowUnreadable();
+            return null;
+        }
     }
 
     private bool IsOpen(WidgetTab tab) => _window.IsVisible && _widget.Mode == WidgetMode.More && _widget.Tab == tab;

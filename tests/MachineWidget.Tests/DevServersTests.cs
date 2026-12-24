@@ -23,6 +23,16 @@ public class DevServersTests
         Assert.Equal(isListed ? [new DevServer(folder, port, Environment.ProcessId)] : [], found);
     }
 
+    [Theory]
+    [InlineData(new[] { 2, 1 }, 2)]
+    [InlineData(new[] { 1 }, null)]
+    public void The_nearest_window_counts_and_the_desktop_never_does(int[] withWindow, int? expected)
+    {
+        const int desktop = 1;
+        ProcessUse Process(int pid) => new(pid, pid, default, 0, 0, pid - 1);
+        Assert.Equal(expected, TerminalFocus.WindowOwner(4, pid => pid > 0 ? Process(pid) : null, withWindow.Contains, desktop));
+    }
+
     [Fact]
     public void Walks_up_to_the_window_but_not_through_a_reused_id()
     {

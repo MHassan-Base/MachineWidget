@@ -92,4 +92,28 @@ public class EndAppFlowTests
 
     [Fact]
     public void A_calm_header_has_no_action() => Assert.Null(_widget.ActionLabel);
+
+    [Fact]
+    public async Task An_app_with_unsaved_work_needs_a_second_answer()
+    {
+        _widget.AskToEnd.Execute("chrome");
+        _widget.ConfirmEnd.Execute(null);
+        _host.Result.SetResult(EndResult.StillOpen);
+        await Task.Yield();
+        Assert.Equal((RowKind.StillOpen, "Chrome is still open"), (_widget.Rows[1].Kind, _widget.Rows[1].Label));
+
+        _widget.ConfirmEnd.Execute(null);
+        Assert.Equal(["chrome", "chrome by force"], _host.Asked);
+    }
+
+    [Fact]
+    public async Task A_late_answer_does_not_replace_a_question_about_another_app()
+    {
+        _widget.AskToEnd.Execute("chrome");
+        _widget.ConfirmEnd.Execute(null);
+        _widget.AskToEnd.Execute("node");
+        _host.Result.SetResult(EndResult.Refused);
+        await Task.Yield();
+        Assert.Contains("End Node?", Labels);
+    }
 }

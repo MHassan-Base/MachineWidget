@@ -38,28 +38,32 @@ public sealed class AlertPresenter
     {
         if (now >= _pausedUntil) Resume();
 
-        foreach (var kind in _updatesSinceSeen.Keys.Where(kind => !alerts.Any(a => a.Kind == kind)).ToList())
-            if (++_updatesSinceSeen[kind] > CalmUpdates) _updatesSinceSeen.Remove(kind);
+        foreach (var key in _updatesSinceSeen.Keys.Where(key => !alerts.Any(a => a.Key == key)).ToList())
+            if (++_updatesSinceSeen[key] > CalmUpdates) _updatesSinceSeen.Remove(key);
 
-        foreach (var alert in Open.Where(open => HasExpired(open, now) || !alerts.Any(a => a.Kind == open.Kind)).ToList())
+        foreach (var alert in Open.Where(open => HasExpired(open, now) || !alerts.Any(a => a.Key == open.Key)).ToList())
             Close(alert);
 
         var fresh = new List<Alert>();
         foreach (var alert in alerts)
         {
-            var isNew = !_updatesSinceSeen.ContainsKey(alert.Kind);
-            _updatesSinceSeen[alert.Kind] = 0;
+            var isNew = !_updatesSinceSeen.ContainsKey(alert.Key);
+            _updatesSinceSeen[alert.Key] = 0;
             // A busy CPU is worth a colour, not an interruption.
             if (!isNew || IsPaused || alert.Kind == "cpu") continue;
             fresh.Add(alert);
             Open.Add(alert);
-            _openedAt[alert.Kind] = now;
+            _openedAt[alert.Key] = now;
         }
 
         return fresh;
     }
 
-    private bool HasExpired(Alert alert, DateTimeOffset now) => alert.Kind != "ask" && now - _openedAt[alert.Kind] >= Lifetime;
+    private bool HasExpired(Alert alert, DateTimeOffset now) => alert.Kind != "ask" && now - _openedAt[alert.Key] >= Lifetime;
 
-    private void Close(Alert alert) => Open.Remove(alert);
+    private void Close(Alert alert)
+    {
+        Open.Remove(alert);
+        _openedAt.Remove(alert.Key);
+    }
 }

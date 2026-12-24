@@ -87,6 +87,11 @@
                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static app:RowKind.Question}">
                     <Setter TargetName="Answers" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static app:RowKind.StillOpen}">
+                    <Setter TargetName="Answers" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="EndIt" Property="Content" Value="End anyway"/>
+                    <Setter TargetName="EndIt" Property="ToolTip" Value="Unsaved work will be lost"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static app:RowKind.Refused}">
                     <Setter TargetName="Answers" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="EndIt" Property="Visibility" Value="Collapsed"/>
@@ -153,7 +158,7 @@
         <StackPanel Orientation="Horizontal">
             <StackPanel x:Name="CardPanel" Width="360">
                 <Border x:Name="Header" Height="98" Padding="20,12,12,10" Style="{StaticResource Toned}">
-                    <Grid Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="Drag">
+                    <Grid Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="Grab">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="38"/>
                             <RowDefinition/>
@@ -227,7 +232,7 @@
             </Border>
 
             <StackPanel x:Name="PillPanel" Orientation="Horizontal" Margin="8,7" Background="Transparent" Cursor="SizeAll"
-                        MouseLeftButtonDown="Drag" Visibility="Collapsed">
+                        MouseLeftButtonDown="Grab" Visibility="Collapsed">
                 <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource ChipTemplate}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

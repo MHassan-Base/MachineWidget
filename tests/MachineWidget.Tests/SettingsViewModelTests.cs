@@ -65,4 +65,12 @@ public class SettingsViewModelTests
         _settings.StartsWithWindows = true;
         Assert.True(_system.StartsWithWindows);
     }
+
+    [Fact]
+    public void The_Windows_key_is_not_accepted()
+    {
+        _settings.Record.Execute(null);
+        _settings.Press(ModifierKeys.Control | ModifierKeys.Windows, Key.K);
+        Assert.True(_settings.IsRecording);
+    }
 }
