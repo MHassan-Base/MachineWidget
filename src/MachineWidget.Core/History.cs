@@ -8,7 +8,7 @@ public sealed class History
 
     private readonly List<Sample> _samples = new(Capacity + 1);
 
-    public IReadOnlyList<Sample> Samples => _samples;
+    public IList<Sample> Samples => _samples.AsReadOnly();
 
     public void Add(Sample sample)
     {

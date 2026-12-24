@@ -171,6 +171,12 @@
 
             <Border x:Name="SidePanel" Width="440" BorderBrush="{DynamicResource Rule}" BorderThickness="1,0,0,0" Padding="20,14" Visibility="Collapsed">
                 <TabControl Style="{StaticResource SideTabs}" SelectedValuePath="Tag" SelectedValue="{Binding Tab}">
+                    <TabItem Header="History" Tag="{x:Static app:WidgetTab.History}">
+                        <app:HistoryTab/>
+                    </TabItem>
+                    <TabItem Header="Health" Tag="{x:Static app:WidgetTab.Health}">
+                        <app:HealthTab/>
+                    </TabItem>
                     <TabItem Header="Settings" Tag="{x:Static app:WidgetTab.Settings}">
                         <app:SettingsTab DataContext="{Binding Settings}"/>
                     </TabItem>

@@ -9,7 +9,7 @@ namespace MachineWidget.App;
 /// <summary>Connects the readings, the window and the tray icon.</summary>
 public sealed class WidgetApp : Application
 {
-    private static readonly TimeSpan Beat = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Beat = TimeSpan.FromSeconds(1), HealthLife = TimeSpan.FromMinutes(1);
 
     private readonly CancellationTokenSource _closing = new();
     private readonly SettingsStore _store = new(Path.Combine(
@@ -20,6 +20,8 @@ public sealed class WidgetApp : Application
     private readonly WidgetWindow _window;
     private readonly ToastWindow _toasts;
     private readonly TrayIcon _tray;
+    private readonly HealthReader _health = HealthReader.ForThisMachine();
+    private DateTimeOffset _healthReadAt;
     private Sampler? _sampler;
     private bool _hasAppeared;
 
@@ -80,8 +82,16 @@ public sealed class WidgetApp : Application
             if (fresh.Count > 0 && _widget.Settings.Sound) Chime.Play();
             _tray.AlertsArePaused = _presenter.IsPaused;
             if (!_hasAppeared) SetShown(true);
+            var isHealthOpen = _window.IsVisible && _widget is { Mode: WidgetMode.More, Tab: WidgetTab.Health };
+            if (isHealthOpen && sample.At - _healthReadAt > HealthLife) _ = ReadHealthAsync(sample.At);
         }
         while (await timer.WaitForNextTickAsync(_closing.Token));
+    }
+
+    private async Task ReadHealthAsync(DateTimeOffset now)
+    {
+        _healthReadAt = now;
+        _widget.ShowHealth(await _health.ReadAsync());
     }
 
     private void ToggleShown() => SetShown(!_window.IsVisible);

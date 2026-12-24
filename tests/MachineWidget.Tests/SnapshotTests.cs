@@ -33,6 +33,13 @@ public class SnapshotTests
             Draw(widget, $"card-alert-{suffix}");
 
             widget.ToggleDetails.Execute(null);
+            for (var i = 0; i < 90; i++) widget.Show(BusyHour(i), []);
+            widget.ShowHealth([HealthRules.Battery(52007, 34428), HealthRules.Storage("SSD", true, 527, 953), HealthRules.Network("Wi-Fi"),
+                HealthRules.Crashes(0), HealthRules.Protection([("Windows Defender", true), ("Norton 360", false)])]);
+            Draw(widget, $"more-history-{suffix}");
+            widget.Tab = WidgetTab.Health;
+            Draw(widget, $"more-health-{suffix}");
+            widget.Tab = WidgetTab.Settings;
             var details = Draw(widget, $"more-settings-{suffix}");
             Assert.Equal(800, details.ActualWidth);
             Assert.Contains("Start with Windows", SpokenNames(UIElementAutomationPeer.CreatePeerForElement(details)));
@@ -41,6 +48,16 @@ public class SnapshotTests
             Assert.InRange(Draw(widget, $"pill-{suffix}").ActualHeight, 45, 55);
         }
     });
+
+    private static Sample BusyHour(int step)
+    {
+        var peak = Math.Exp(-Math.Pow((step - 40) / 5.0, 2));
+        return Calm with
+        {
+            At = Noon.AddSeconds(step * 30), Cpu = 11 + 70 * peak + 3 * Math.Sin(step), DiskMb = 1 + 118 * peak, MemoryGb = 9 + peak,
+            Heat = new Heat(45 + 25 * peak, 41, 87), Apps = [Node with { Cpu = 60 * peak, DiskMb = 100 * peak }, Chrome, WindowsApp],
+        };
+    }
 
     private static WidgetView Draw(WidgetViewModel widget, string name)
     {

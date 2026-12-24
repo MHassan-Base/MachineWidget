@@ -3,6 +3,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
     <ProjectReference Include="..\MachineWidget.Core\MachineWidget.Core.csproj" />
   </ItemGroup>
 </Project>

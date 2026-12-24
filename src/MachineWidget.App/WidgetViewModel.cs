@@ -71,7 +71,9 @@ public sealed class WidgetViewModel : Observable
     private const double Noticeable = 0.04;
 
     private readonly Func<string, Task<EndResult>> _endApp;
-    private Sample? _sample;
+    private readonly History _history = new();
+    private IReadOnlyList<HealthRow> _healthRows = [];
+    private Sample? _sample, _pinned;
     private Alert? _alert;
     private (string Id, string Name, RowKind Kind)? _ending;
     private Metric _metric;
@@ -80,6 +82,9 @@ public sealed class WidgetViewModel : Observable
     private Tone _tone;
     private string _headline = "", _subtitle = "";
     private string? _actionLabel;
+    private HistoryView? _historyView;
+    private IReadOnlyList<HealthRow> _health = [];
+    private int _moment, _lastMoment;
 
     public WidgetViewModel(Settings saved, SettingsViewModel settings, Func<string, Task<EndResult>> endApp)
     {
@@ -112,11 +117,13 @@ public sealed class WidgetViewModel : Observable
         KeepApp = new(() =>
         {
             _ending = null;
+            _pinned = null;
             Refresh();
         });
         Act = new(() =>
         {
-            if (_alert?.Action is { } action) Do(action);
+            if (_pinned is not null) KeepApp.Execute(null);
+            else if (_alert?.Action is { } action) Do(action);
         });
         Refresh();
     }
@@ -130,13 +137,23 @@ public sealed class WidgetViewModel : Observable
     public Command ToggleDetails { get; }
     public Command<string> AskToEnd { get; }
     public Command ConfirmEnd { get; }
+
+    /// <summary>Drops any question and returns to now.</summary>
     public Command KeepApp { get; }
 
     /// <summary>Does what the header's button says.</summary>
     public Command Act { get; }
 
     public Metric Metric { get => _metric; private set => Set(ref _metric, value); }
-    public WidgetTab Tab { get => _tab; set => Set(ref _tab, value); }
+    public WidgetTab Tab
+    {
+        get => _tab;
+        set
+        {
+            if (Set(ref _tab, value)) KeepApp.Execute(null);
+        }
+    }
+
     public WidgetMode Mode { get => _mode; private set => Set(ref _mode, value); }
     public Tone Tone { get => _tone; private set => Set(ref _tone, value); }
     public string Headline { get => _headline; private set => Set(ref _headline, value); }
@@ -145,18 +162,39 @@ public sealed class WidgetViewModel : Observable
     /// <summary>The header button's text, or null when there is nothing to do.</summary>
     public string? ActionLabel { get => _actionLabel; private set => Set(ref _actionLabel, value); }
 
+    /// <summary>The chart's content, kept up to date only while it is on screen.</summary>
+    public HistoryView? History { get => _historyView; private set => Set(ref _historyView, value); }
+    public IReadOnlyList<HealthRow> Health { get => _health; private set => Set(ref _health, value); }
+    public int LastMoment { get => _lastMoment; private set => Set(ref _lastMoment, value); }
+
+    /// <summary>The position in the last hour being looked at. The last one is now.</summary>
+    public int Moment
+    {
+        get => _moment;
+        set
+        {
+            if (value == _moment || value < 0 || value > LastMoment) return;
+            _pinned = value == LastMoment ? null : _history.Samples[value];
+            _ending = null;
+            Refresh();
+        }
+    }
+
     /// <summary>Shows the latest readings and returns everything that wants attention.</summary>
     public IReadOnlyList<Alert> Show(Sample sample, IReadOnlyList<ClaudeSession> sessions)
     {
         _sample = sample;
+        _history.Add(sample);
         var alerts = Alerts.Evaluate(sample, sessions, Settings.Level);
         _alert = alerts.FirstOrDefault();
-        (Tone, Headline, Subtitle) = _alert is null
-            ? (Tone.Calm, "All good", Calm(sample))
-            : (_alert.Tone, _alert.Title, _alert.Text);
-        ActionLabel = _alert?.Action?.Label;
         Refresh();
         return alerts;
+    }
+
+    public void ShowHealth(IReadOnlyList<HealthRow> rows)
+    {
+        _healthRows = rows;
+        Refresh();
     }
 
     public void Do(AlertAction action)
@@ -169,6 +207,7 @@ public sealed class WidgetViewModel : Observable
         if (_sample?.Apps.FirstOrDefault(a => a.Id == appId) is not { CanEnd: true } app) return;
         if (_metric == Metric.Heat) Metric = Metric.Cpu;
         if (Mode == WidgetMode.Pill) Mode = WidgetMode.Card;
+        _pinned = null;
         _ending = (app.Id, app.Name, RowKind.Question);
         Refresh();
     }
@@ -187,42 +226,68 @@ public sealed class WidgetViewModel : Observable
     private void Refresh()
     {
         foreach (var tile in Tiles) tile.IsSelected = tile.Metric == _metric;
-        if (_sample is not { } sample) return;
+        if (_sample is not { } live) return;
 
+        LastMoment = _history.Samples.Count - 1;
+        var pinnedAt = _pinned is null ? -1 : _history.Samples.IndexOf(_pinned);
+        if (pinnedAt < 0) _pinned = null;
+        Set(ref _moment, _pinned is null ? LastMoment : pinnedAt, nameof(Moment));
+
+        var sample = _pinned ?? live;
+        (Tone, Headline, Subtitle, ActionLabel) = Header(live);
         foreach (var tile in Tiles) Fill(tile, sample);
         var rows = _metric == Metric.Heat ? HeatRows(sample) : AppRows(sample);
         for (var i = 0; i < RowCount; i++) Rows[i].Content = rows.ElementAtOrDefault(i);
+
+        if (Mode == WidgetMode.More && Tab == WidgetTab.History) History = new HistoryView([.. _history.Samples], _pinned, _metric);
+        if (_healthRows.Count > 0) ShowHealthWith(live.Heat);
+    }
+
+    private (Tone, string Headline, string Subtitle, string? Action) Header(Sample live)
+    {
+        if (_pinned is { } past)
+        {
+            var question = _metric switch
+            {
+                Metric.Heat => "How warm it was",
+                Metric.Memory => "What was using memory",
+                Metric.Disk => "What was using the disk",
+                _ => $"What was using the {_metric.ToString().ToUpperInvariant()}",
+            };
+            return (Tone.Calm, $"At {past.At.ToLocalTime():t}", question, "Back to now");
+        }
+
+        return _alert is { } alert ? (alert.Tone, alert.Title, alert.Text, alert.Action?.Label) : (Tone.Calm, "All good", Calm(live), null);
+    }
+
+    private void ShowHealthWith(Heat heat)
+    {
+        var rows = _healthRows.ToList();
+        rows.Insert(rows[0].Name == "Battery" ? 1 : 0, HealthRules.Temperature(heat));
+        if (!rows.SequenceEqual(Health)) Health = rows;
     }
 
     private static void Fill(TileViewModel tile, Sample sample)
     {
-        var (percent, value) = tile.Metric switch
-        {
-            Metric.Cpu => (sample.Cpu, Format.WholePercent(sample.Cpu)),
-            Metric.Memory => (sample.MemoryPercent, Format.WholePercent(sample.MemoryPercent)),
-            Metric.Gpu => (sample.Gpu, Format.WholePercent(sample.Gpu)),
-            _ => (sample.Heat.Gpu ?? 0, Format.Degrees(sample.Heat.Gpu)),
-        };
-        tile.Value = value;
-        tile.Fill = Math.Clamp(percent / 100, 0, 1);
-
-        var total = Total(sample, tile.Metric);
-        tile.TopShare = total > 0 ? Math.Min(1, sample.Apps.Max(a => Use(a, tile.Metric)) / total) : 0;
+        var total = Reading.Total(sample, tile.Metric) ?? 0;
+        tile.Value = Reading.Text(sample, tile.Metric);
+        tile.Fill = Math.Clamp(total / Reading.Limit(sample, tile.Metric), 0, 1);
+        tile.TopShare = total > 0 ? Math.Min(1, sample.Apps.Max(a => Reading.Use(a, tile.Metric)) / total) : 0;
     }
 
     private List<RowContent> AppRows(Sample sample)
     {
         if (!sample.Apps.Any(a => a.Id == _ending?.Id)) _ending = null;
 
-        var total = Total(sample, _metric);
+        var total = Reading.Total(sample, _metric) ?? 0;
         var rows = sample.Apps
-            .Select(app => (App: app, Use: Use(app, _metric)))
+            .Select(app => (App: app, Use: Reading.Use(app, _metric)))
             .Where(row => row.Use > Noticeable)
             .OrderByDescending(row => row.Use)
             .Take(RowCount)
             .Select(row => row.App.Id == _ending?.Id ? EndingRow() : new RowContent(
-                row.App.Name, Text(row.Use, _metric), Math.Min(1, row.Use / total),
-                row.App.CanEnd ? RowKind.Endable : RowKind.Plain, row.App.Id))
+                row.App.Name, Reading.UseText(row.App, _metric), Math.Min(1, row.Use / total),
+                row.App.CanEnd && _pinned is null ? RowKind.Endable : RowKind.Plain, row.App.Id))
             .ToList();
 
         // The question must not slide away from under the pointer when the ranking changes.
@@ -261,30 +326,5 @@ public sealed class WidgetViewModel : Observable
         { PluggedIn: true } battery => $"Battery {Format.WholePercent(battery.Charge)}, plugged in",
         { Left: { } left } battery => $"Battery {Format.WholePercent(battery.Charge)}, {Format.Duration(left)} left",
         { } battery => $"Battery {Format.WholePercent(battery.Charge)}",
-    };
-
-    private static double Total(Sample sample, Metric metric) => metric switch
-    {
-        Metric.Cpu => sample.Cpu,
-        Metric.Memory => sample.MemoryGb,
-        Metric.Gpu => sample.Gpu,
-        Metric.Disk => sample.DiskMb,
-        _ => 0,
-    };
-
-    private static double Use(AppUse app, Metric metric) => metric switch
-    {
-        Metric.Cpu => app.Cpu,
-        Metric.Memory => app.MemoryGb,
-        Metric.Gpu => app.Gpu,
-        Metric.Disk => app.DiskMb,
-        _ => 0,
-    };
-
-    private static string Text(double use, Metric metric) => metric switch
-    {
-        Metric.Memory => Format.Gigabytes(use),
-        Metric.Disk => Format.DiskRate(use),
-        _ => Format.Percent(use),
     };
 }

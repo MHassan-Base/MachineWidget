@@ -8,7 +8,7 @@ namespace MachineWidget.App;
 
 public enum WidgetMode { Card, More, Pill }
 
-public enum WidgetTab { Settings }
+public enum WidgetTab { History, Health, Settings }
 
 /// <summary>A key combination that works from any app.</summary>
 public sealed record Shortcut(ModifierKeys Modifiers, Key Key)
@@ -35,7 +35,7 @@ public sealed record ScreenPosition(double X, double Y);
 public sealed record Settings
 {
     public WidgetMode Mode { get; init; } = WidgetMode.Card;
-    public WidgetTab Tab { get; init; } = WidgetTab.Settings;
+    public WidgetTab Tab { get; init; } = WidgetTab.History;
     public Metric Metric { get; init; } = Metric.Memory;
     public bool Sound { get; init; } = true;
     public AlertLevel Level { get; init; } = AlertLevel.Normal;

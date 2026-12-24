@@ -16,6 +16,8 @@ public static class Format
 
     public static string DiskRate(double value) => Number(value, "0.0") + " MB/s";
 
+    public static string WholeDiskRate(double value) => Number(value, "0") + " MB/s";
+
     public static string Watts(double value) => Number(value, "0") + " W";
 
     public static string Degrees(double? value) => value is { } degrees ? Number(degrees, "0") + "°" : Missing;
