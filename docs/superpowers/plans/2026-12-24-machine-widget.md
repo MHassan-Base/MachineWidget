@@ -27,10 +27,10 @@
 | Per-app CPU, memory, disk activity | `NtQuerySystemInformation(SystemProcessInformation)`, one call for every process |
 | Total memory | `GlobalMemoryStatusEx` |
 | Total and per-app GPU | PDH `\GPU Engine(*)\Utilization Percentage` |
-| Total disk | PDH `\PhysicalDisk(_Total)\Disk Bytes/sec` (not yet probed) |
+| Total disk | PDH `\PhysicalDisk(_Total)\Disk Bytes/sec` |
 | GPU heat | `D3DKMTQueryAdapterInfo` type 62, hottest adapter |
 | System heat | PDH `\Thermal Zone Information(*)\High Precision Temperature`, hottest zone |
-| GPU slowdown point | `D3DKMTQueryAdapterInfo` type 63 (not yet probed), else 87° |
+| GPU slowdown point | `nvidia-smi -q -d TEMPERATURE` once at startup: current + T.Limit − slowdown T.Limit (77° here); none means no heat alert |
 | Battery charge, time, power | `root/wmi BatteryStatus`; discharge rate is only meaningful off mains |
 | Battery wear | `powercfg /batteryreport /xml` (`BatteryStaticData` fails here), at most daily |
 | Storage, crashes, protection, updates | `Get-PhysicalDisk`'s WMI class, WER event 1001, `SecurityCenter2`, hotfix list and `RebootRequired` key; every 10 min |
@@ -61,7 +61,7 @@
 **Interfaces — Produces:**
 - `enum Metric { Cpu, Memory, Gpu, Heat, Disk }`, `enum Tone { Calm, Done, Warn, Bad }`, `enum AlertLevel { Urgent, Normal, Early }`
 - `record AppUse(string Id, string Name, bool CanEnd, double Cpu, double MemoryGb, double Gpu, double DiskMb)`
-- `record Heat(double? Gpu, double? System, double GpuLimit)`, `record Battery(double Charge, bool PluggedIn, double Watts, TimeSpan? Left)`
+- `record Heat(double? Gpu, double? System, double? GpuLimit)`, `record Battery(double Charge, bool PluggedIn, double Watts, TimeSpan? Left)`
 - `record Sample(DateTimeOffset At, double Cpu, double MemoryGb, double MemoryTotalGb, double Gpu, double DiskMb, Heat Heat, Battery? Battery, IReadOnlyList<AppUse> Apps)`
 - `enum SessionState { Idle, Working, Asking, Finished }`, `record ClaudeSession(string Id, int Pid, string Name, SessionState State, DateTimeOffset Since)`
 - `History.Add(Sample)`, `History.Samples`; `Alerts.Evaluate(Sample, IReadOnlyList<ClaudeSession>, AlertLevel) -> IReadOnlyList<Alert>`

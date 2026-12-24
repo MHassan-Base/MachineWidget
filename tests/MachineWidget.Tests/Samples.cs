@@ -1,0 +1,21 @@
+using MachineWidget.Core;
+
+namespace MachineWidget.Tests;
+
+/// <summary>A calm machine that individual tests adjust with <c>with</c>.</summary>
+internal static class Samples
+{
+    public static readonly DateTimeOffset Noon = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+
+    public static readonly AppUse Chrome = new("chrome", "Chrome", true, 4, 3.4, 2, 0.3);
+    public static readonly AppUse WindowsApp = new("windows", "Windows", false, 3, 3.6, 2.4, 0.4);
+    public static readonly AppUse Node = new("node", "Node", true, 0.4, 0.3, 0, 0);
+
+    public static Sample Calm { get; } = new(
+        Noon, Cpu: 11, MemoryGb: 9, MemoryTotalGb: 15, Gpu: 5, DiskMb: 1,
+        new Heat(Gpu: 45, System: 41, GpuLimit: 87),
+        new Battery(Charge: 64, PluggedIn: false, Watts: 9, Left: TimeSpan.FromMinutes(185)),
+        [Chrome, WindowsApp, Node]);
+
+    public static ClaudeSession Session(SessionState state) => new("s1", 42, "machinewidget", state, Noon);
+}
