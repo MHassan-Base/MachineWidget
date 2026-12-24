@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Threading;
 using MachineWidget.App;
 using MachineWidget.Core;
 using static MachineWidget.Tests.Samples;
@@ -22,12 +21,12 @@ public class WindowPlacementTests
         {
             var before = Bounds(window);
             widget.ToggleDetails.Execute(null);
-            Settle();
+            UiThread.Settle();
             Assert.True(Bounds(window).Width > before.Width);
             AssertInView(window);
 
             widget.ToggleDetails.Execute(null);
-            Settle();
+            UiThread.Settle();
             Assert.Equal(before, Bounds(window));
         });
     });
@@ -40,7 +39,7 @@ public class WindowPlacementTests
         window.Show();
         try
         {
-            Settle();
+            UiThread.Settle();
             test(widget, window);
         }
         finally
@@ -48,8 +47,6 @@ public class WindowPlacementTests
             window.Close();
         }
     }
-
-    private static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
     private static void AssertInView(WidgetWindow window)
     {

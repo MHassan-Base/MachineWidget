@@ -4,7 +4,6 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using MachineWidget.App;
 using MachineWidget.Core;
 using MachineWidget.Platform;
@@ -76,7 +75,7 @@ public class SnapshotTests
         view.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         view.Arrange(new Rect(view.DesiredSize));
         view.UpdateLayout();
-        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        UiThread.Settle();
 
         const double scale = 1.5;
         var picture = new RenderTargetBitmap(

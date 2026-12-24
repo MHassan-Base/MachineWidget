@@ -23,4 +23,7 @@ internal static class UiThread
     });
 
     public static async Task Run(Action test) => await (await Shared.Value).InvokeAsync(test);
+
+    /// <summary>Lets everything that is waiting to be laid out or drawn happen.</summary>
+    public static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 }

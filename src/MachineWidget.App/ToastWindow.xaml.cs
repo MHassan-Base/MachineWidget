@@ -13,11 +13,14 @@ public partial class ToastWindow : Window
         DataContext = presenter;
         SourceInitialized += (_, _) => ToolWindow.Apply(this, neverActive: true);
         SizeChanged += (_, _) => StayInCorner();
-        presenter.Open.CollectionChanged += (_, _) =>
-        {
-            if (presenter.Open.Count > 0) Show();
-            else Hide();
-        };
+        // Opening the window in the middle of a change would draw the new alert twice: once for the window, once for the change.
+        presenter.Open.CollectionChanged += (_, _) => Dispatcher.BeginInvoke(() => ShowWhen(presenter.Open.Count > 0));
+    }
+
+    private void ShowWhen(bool hasAlerts)
+    {
+        if (hasAlerts) Show();
+        else Hide();
     }
 
     private void StayInCorner()
