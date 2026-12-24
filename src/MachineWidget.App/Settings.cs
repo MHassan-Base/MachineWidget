@@ -29,8 +29,11 @@ public sealed record Shortcut(ModifierKeys Modifiers, Key Key)
     }
 }
 
-/// <summary>In physical pixels.</summary>
-public sealed record ScreenPosition(double X, double Y);
+/// <summary>Clockwise.</summary>
+public enum ScreenCorner { TopLeft, TopRight, BottomRight, BottomLeft }
+
+/// <summary>In physical pixels. With a corner, the widget keeps to that corner of the screen the point is on.</summary>
+public sealed record ScreenPosition(double X, double Y, ScreenCorner? Corner = null);
 
 /// <summary>What the widget remembers between runs.</summary>
 /// <remarks>Settable, because the JSON reader only keeps the defaults of missing settings when it can set the others afterwards.</remarks>
@@ -46,7 +49,8 @@ public sealed record Settings
 
     /// <summary>False when a file names a choice that does not exist.</summary>
     [JsonIgnore]
-    public bool IsValid => Enum.IsDefined(Mode) && Enum.IsDefined(Tab) && Enum.IsDefined(Metric) && Enum.IsDefined(Level);
+    public bool IsValid => Enum.IsDefined(Mode) && Enum.IsDefined(Tab) && Enum.IsDefined(Metric) && Enum.IsDefined(Level)
+        && (Position?.Corner is not { } corner || Enum.IsDefined(corner));
 }
 
 public sealed class SettingsStore(string folder)

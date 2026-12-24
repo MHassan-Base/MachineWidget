@@ -14,6 +14,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Uninstall  # remov
 
 It starts with Windows (Settings tab) and is in the Start menu. **Ctrl + Alt + M** shows or hides it.
 
+## The pill
+
+Shrunk to a pill, the widget moves to the next corner when the mouse reaches it, so you can get at what is underneath.
+Hold **Ctrl** to make it stay, then click it to open the card or drag it somewhere else.
+
 ## Claude Code
 
 Working, waiting and finished come from Claude Code's own session files. Cost, context and the 5-hour limit come from its

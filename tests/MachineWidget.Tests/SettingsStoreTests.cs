@@ -28,7 +28,7 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = new Settings
         {
             Mode = WidgetMode.Pill, Metric = Metric.Heat, Sound = false, Level = AlertLevel.Early,
-            Key = new Shortcut(ModifierKeys.Control | ModifierKeys.Shift, Key.D1), Position = new ScreenPosition(-300, 40),
+            Key = new Shortcut(ModifierKeys.Control | ModifierKeys.Shift, Key.D1), Position = new ScreenPosition(-300, 40, ScreenCorner.BottomLeft),
         };
         _store.Save(settings);
         Assert.Equal(settings, _store.Load());
@@ -60,9 +60,17 @@ public sealed class SettingsStoreTests : IDisposable
     [InlineData("{}")]
     [InlineData("{ \"Sound\": true }")]
     [InlineData("{ \"Level\": 7 }")]
+    [InlineData("{ \"Position\": { \"X\": 1, \"Y\": 2, \"Corner\": 7 } }")]
     public void Missing_or_impossible_settings_keep_their_defaults(string content)
     {
         File.WriteAllText(_folder.File("settings.json"), content);
         Assert.Equal(new Settings(), _store.Load());
+    }
+
+    [Fact]
+    public void A_position_saved_before_corners_existed_is_kept()
+    {
+        File.WriteAllText(_folder.File("settings.json"), "{ \"Position\": { \"X\": 1340, \"Y\": 30 } }");
+        Assert.Equal(new ScreenPosition(1340, 30), _store.Load().Position);
     }
 }

@@ -37,6 +37,37 @@ public class ToastWindowTests
         }
     });
 
+    [Fact]
+    public Task It_tells_which_part_of_the_screen_it_covers() => UiThread.Run(() =>
+    {
+        var presenter = new AlertPresenter(_ => { });
+        var window = new ToastWindow(presenter) { Opacity = 0 };
+        var told = new List<Rect?>();
+        window.AreaChanged += (_, _) => told.Add(window.Area);
+        try
+        {
+            Assert.Null(window.Area);
+            for (var opening = 1; opening <= 2; opening++)
+            {
+                told.Clear();
+                presenter.Update([new Alert("done", $"alert {opening}", Tone.Done, "first", "", null)], Noon);
+                UiThread.Settle();
+                var screen = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+                var area = Assert.NotNull(told.Last());
+                Assert.Equal(screen.Right, area.Right, 1.5);
+                Assert.InRange(area.Top, screen.Top + screen.Height / 2, screen.Bottom);
+
+                presenter.Update([], Noon);
+                UiThread.Settle();
+                Assert.Null(told.Last());
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static IEnumerable<string> TextIn(DependencyObject parent) =>
         Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).Select(i => VisualTreeHelper.GetChild(parent, i))
             .SelectMany(child => child is TextBlock { IsVisible: true } text ? [text.Text] : TextIn(child));

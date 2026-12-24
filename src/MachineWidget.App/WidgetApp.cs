@@ -33,11 +33,12 @@ public sealed class WidgetApp : Application
         _system = new SystemHooks(ToggleShown);
         _widget = new WidgetViewModel(saved, new SettingsViewModel(saved, _system), _host);
         _presenter = new AlertPresenter(Act);
-        _window = new WidgetWindow(_widget, saved.Position);
+        _window = new WidgetWindow(_widget, saved.Position, new Hand());
         _toasts = new ToastWindow(_presenter);
         _tray = new TrayIcon(ToggleShown, TogglePause, Shutdown) { Shortcut = _widget.Settings.KeyText };
 
         _window.Moved += (_, _) => Save();
+        _toasts.AreaChanged += (_, _) => _window.KeepClear = _toasts.Area;
         _widget.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName is nameof(WidgetViewModel.Mode) or nameof(WidgetViewModel.Tab) or nameof(WidgetViewModel.Metric)) Save();

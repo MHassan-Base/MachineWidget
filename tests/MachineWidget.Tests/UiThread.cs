@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using MachineWidget.App;
@@ -26,4 +27,10 @@ internal static class UiThread
 
     /// <summary>Lets everything that is waiting to be laid out or drawn happen.</summary>
     public static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    /// <summary>Keeps the window alive until something has happened, or two seconds have passed.</summary>
+    public static void WaitFor(Func<bool> condition)
+    {
+        for (var waited = Stopwatch.StartNew(); !condition() && waited.Elapsed < TimeSpan.FromSeconds(2);) Settle();
+    }
 }

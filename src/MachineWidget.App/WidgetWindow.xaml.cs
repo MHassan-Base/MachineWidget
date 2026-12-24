@@ -1,7 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using Screen = System.Windows.Forms.Screen;
 
@@ -12,30 +12,65 @@ public partial class WidgetWindow : Window
 {
     public static readonly Thickness ShadowRoom = new(24);
 
-    private const uint NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10;
-
     /// <summary>The mockup's distance from the top-left corner of the desktop.</summary>
     private const double FirstOffset = 32;
 
+    /// <summary>The distance to both edges when the widget sits in a corner, the same as the pop-ups keep.</summary>
+    private const double CornerGap = 16;
+
+    private static readonly Duration SlideTime = TimeSpan.FromMilliseconds(180);
+
+    /// <summary>How far the pill has come on its way to another corner, 0 to 1.</summary>
+    private static readonly DependencyProperty SlideProperty = DependencyProperty.Register(
+        "Slide", typeof(double), typeof(WidgetWindow), new PropertyMetadata(1.0, (window, _) => ((WidgetWindow)window).FollowSlide()));
+
+    private readonly WidgetViewModel _widget;
+    private readonly IHand _hand;
     private nint _handle;
     private bool _isDragging;
 
-    public WidgetWindow(WidgetViewModel widget, ScreenPosition? position)
+    /// <summary>The mouse was already here or came with Ctrl held, so the pill stays until the mouse has left.</summary>
+    private bool _mouseMayStay;
+
+    private Point _slideFrom, _slideTo;
+    private Rect? _keepClear;
+
+    public WidgetWindow(WidgetViewModel widget, ScreenPosition? position, IHand hand)
     {
         InitializeComponent();
-        DataContext = widget;
+        DataContext = _widget = widget;
+        _hand = hand;
         Position = position;
         View.Grabbed += (_, _) => Drag();
-        SizeChanged += (_, _) => Place();
+        View.MouseEnter += (_, _) => OnMouseArrived();
+        // Windows also reports leaving and arriving when the window moves or changes size under a mouse that stays where it is.
+        View.MouseLeave += (_, _) => _mouseMayStay &= MouseIsHere;
+        SizeChanged += (_, _) =>
+        {
+            Place();
+            _mouseMayStay = MouseIsHere;
+            MakeRoom();
+        };
         SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
         Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
     }
 
-    /// <summary>Raised after the person has moved the widget.</summary>
+    /// <summary>Raised after the widget has a new place of its own, by hand or by moving away.</summary>
     public event EventHandler? Moved;
 
-    /// <summary>Where the person last put the widget, or null when it was never moved.</summary>
+    /// <summary>Where the widget belongs, or null when it was never moved.</summary>
     public ScreenPosition? Position { get; private set; }
+
+    /// <summary>The part of the screen that pop-ups cover. The pill does not sit there.</summary>
+    public Rect? KeepClear
+    {
+        get => _keepClear;
+        set
+        {
+            _keepClear = value;
+            MakeRoom();
+        }
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -47,37 +82,77 @@ public partial class WidgetWindow : Window
 
     private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
+    private Vector Shadow => new(ShadowRoom.Left * Scale, ShadowRoom.Top * Scale);
+
+    private static IReadOnlyList<Rect> Screens =>
+        [.. Screen.AllScreens.Select(s => s.WorkingArea).Select(area => new Rect(area.X, area.Y, area.Width, area.Height))];
+
     private void OnDisplaysChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(Place);
 
     private void Drag()
     {
-        var before = Corner();
+        StopSliding();
+        var before = TopLeft();
         _isDragging = true;
         DragMove();
         _isDragging = false;
-        if (Corner() == before) return;
+        var dropped = TopLeft();
+        if (dropped == before) return;
 
-        Position = Corner();
-        Position = Place();
+        Position = new ScreenPosition(dropped.X, dropped.Y);
+        var fitted = Home().TopLeft;
+        Position = new ScreenPosition(fitted.X, fitted.Y);
+        Place();
+        _mouseMayStay = MouseIsHere;
+        Moved?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool MouseIsHere => Home().Contains(_hand.Cursor);
+
+    /// <summary>Gets the pill out from under the mouse. Holding Ctrl keeps it, to click or drag it.</summary>
+    private void OnMouseArrived()
+    {
+        if (_widget.Mode != WidgetMode.Pill || _isDragging || _mouseMayStay) return;
+        if (_hand.CtrlIsDown) _mouseMayStay = true;
+        else MoveOn();
+    }
+
+    private void MakeRoom()
+    {
+        if (_widget.Mode == WidgetMode.Pill && !_isDragging && _handle != 0 && KeepClear is { } area && area.IntersectsWith(Home())) MoveOn();
+    }
+
+    private void MoveOn()
+    {
+        var (home, gap) = (Home(), CornerGap * Scale);
+        var screen = Placement.ScreenOf(home, Screens);
+        var corner = Placement.NextCorner(home, screen, gap, KeepClear);
+        var target = Placement.InCorner(home.Size, screen, corner, gap);
+        Position = new ScreenPosition(target.X, target.Y, corner);
+        SlideTo(target);
         Moved?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
-    /// Puts the widget where the person wants it, or as near as the screens allow. Always starting from the wanted place means it
-    /// returns there when the details close or a screen is plugged in again.
+    /// Puts the widget where it belongs, or as near as the screens allow. Always starting from that place means it returns there
+    /// when the details close or a screen is plugged in again.
     /// </summary>
-    private ScreenPosition Place()
+    private void Place()
     {
-        var wanted = Position ?? FirstPosition();
-        if (_handle == 0 || _isDragging) return wanted;
+        if (_handle == 0 || _isDragging) return;
+        StopSliding();
+        MoveTo(Home().TopLeft);
+    }
 
-        var (scale, shadow) = (Scale, ShadowRoom.Left);
-        var size = new Size(Math.Max(0, ActualWidth - 2 * shadow) * scale, Math.Max(0, ActualHeight - 2 * shadow) * scale);
-        var target = Placement.Clamp(new Rect(new Point(wanted.X, wanted.Y), size), [.. Screen.AllScreens.Select(s => s.WorkingArea)
-            .Select(area => new Rect(area.X, area.Y, area.Width, area.Height))]);
-        SetWindowPos(_handle, 0, (int)Math.Round(target.X - shadow * scale), (int)Math.Round(target.Y - shadow * scale), 0, 0,
-            NoSize | NoZOrder | NoActivate);
-        return new ScreenPosition(target.X, target.Y);
+    /// <summary>The area the widget takes up once it is where it belongs, without its shadow.</summary>
+    private Rect Home()
+    {
+        var size = new Size(Math.Max(0, ActualWidth - 2 * ShadowRoom.Left) * Scale, Math.Max(0, ActualHeight - 2 * ShadowRoom.Top) * Scale);
+        var wanted = Position ?? FirstPosition();
+        var point = new Point(wanted.X, wanted.Y);
+        return new Rect(wanted.Corner is { } corner
+            ? Placement.InCorner(size, Placement.ScreenAt(point, Screens), corner, CornerGap * Scale)
+            : Placement.Clamp(new Rect(point, size), Screens), size);
     }
 
     private ScreenPosition FirstPosition()
@@ -86,23 +161,24 @@ public partial class WidgetWindow : Window
         return new ScreenPosition(area.X + FirstOffset * Scale, area.Y + FirstOffset * Scale);
     }
 
+    private void SlideTo(Point target)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            MoveTo(target);
+            return;
+        }
+
+        (_slideFrom, _slideTo) = (TopLeft(), target);
+        BeginAnimation(SlideProperty, new DoubleAnimation(0, 1, SlideTime) { EasingFunction = new QuadraticEase(), FillBehavior = FillBehavior.Stop });
+    }
+
+    private void FollowSlide() => MoveTo(_slideFrom + (_slideTo - _slideFrom) * (double)GetValue(SlideProperty));
+
+    private void StopSliding() => BeginAnimation(SlideProperty, null);
+
     /// <summary>Where the widget is now, without its shadow.</summary>
-    private ScreenPosition Corner()
-    {
-        GetWindowRect(_handle, out var window);
-        var shadow = ShadowRoom.Left * Scale;
-        return new ScreenPosition(window.Left + shadow, window.Top + shadow);
-    }
+    private Point TopLeft() => WindowBounds.Of(this).TopLeft + Shadow;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WindowRect
-    {
-        public int Left, Top, Right, Bottom;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(nint window, out WindowRect rect);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    private void MoveTo(Point topLeft) => WindowBounds.Move(this, topLeft - Shadow);
 }
