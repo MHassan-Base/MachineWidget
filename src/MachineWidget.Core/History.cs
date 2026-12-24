@@ -12,12 +12,8 @@ public sealed class History
 
     public void Add(Sample sample)
     {
-        var liveIsRecent = _samples.Count > 1 && sample.At - _samples[^2].At < Step;
-        if (liveIsRecent)
-        {
-            _samples[^1] = sample;
-            return;
-        }
+        var liveHasSettled = _samples.Count < 2 || _samples[^1].At - _samples[^2].At >= Step;
+        if (!liveHasSettled) _samples.RemoveAt(_samples.Count - 1);
 
         _samples.Add(sample);
         if (_samples.Count > Capacity) _samples.RemoveAt(0);
